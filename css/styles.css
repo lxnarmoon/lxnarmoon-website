@@ -932,3 +932,52 @@ nav {
 [hidden] {
     display: none !important;
 }
+
+/* Towers list: the dividers between the main, extended and legacy lists, and the game link */
+.list-marker {
+    padding: 0.5rem 1rem;
+    background-color: var(--surface-2, rgba(255, 255, 255, 0.04));
+    border-bottom: 1px solid var(--line);
+    color: var(--accent-text);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.game-link {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+/* Add / edit pages: the edit banner, the delete button and the h / m / s boxes */
+.edit-banner {
+    margin: 1rem 0;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid var(--accent-text);
+    border-radius: var(--radius);
+    color: var(--accent-text);
+    font-size: 0.9rem;
+}
+
+.button-danger {
+    background-color: transparent;
+    border: 1px solid #ff6b6b;
+    color: #ff8a8a;
+}
+
+.button-danger:hover {
+    background-color: rgba(255, 107, 107, 0.12);
+}
+
+.duration-inputs {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.duration-inputs input {
+    min-width: 0;
+    width: 100%;
+}

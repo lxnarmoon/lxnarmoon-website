@@ -34,7 +34,7 @@
       <h1 id="setup-title">Add Level isn't connected yet</h1>
       <p>
         Deploy the worker described in <code>worker/README.md</code>, then paste its address into
-        <code>WORKER_URL</code> at the top of <code>script/add-level.js</code>.
+        <code>WORKER_URL</code> in <code>script/worker-config.js</code>.
       </p>
     </section>
 
@@ -62,6 +62,24 @@
         </div>
         <button class="button button-quiet" type="button" id="lock-button">Lock</button>
       </div>
+
+            <details class="advanced" id="edit-details">
+        <summary>Edit or delete an existing level</summary>
+        <div class="field">
+          <label for="edit-search">Search levels</label>
+          <input id="edit-search" type="search" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="edit-select">Pick one</label>
+          <select id="edit-select" size="8"></select>
+        </div>
+        <div class="form-actions">
+          <button class="button button-quiet" type="button" id="edit-load" disabled>Load for editing</button>
+        </div>
+        <p id="edit-status" class="form-status" role="status"></p>
+      </details>
+
+      <p id="edit-banner" class="edit-banner" role="status" hidden></p>
 
       <form id="level-form" novalidate>
         <fieldset>
@@ -163,6 +181,8 @@
         <div class="form-actions">
           <button class="button" type="submit" id="submit-button">Add level</button>
           <button class="button button-quiet" type="button" id="preview-button">Preview announcement</button>
+          <button class="button button-quiet" type="button" id="cancel-edit-button" hidden>Cancel edit</button>
+          <button class="button button-danger" type="button" id="delete-button" hidden>Delete</button>
         </div>
         <p id="form-status" class="form-status" role="status"></p>
         <div id="announce-box" hidden>
@@ -173,8 +193,10 @@
     </section>
   </main>
 
+  <script src="../script/worker-config.js"></script>
   <script src="../script/script.js"></script>
-  <script src="../script/add-level.js"></script>
+  <script src="../script/admin-config-level.js"></script>
+  <script src="../script/admin.js"></script>
 </body>
 
 </html>

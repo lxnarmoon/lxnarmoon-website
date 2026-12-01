@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Add Tower - lexy's Rankings</title>
+  <link rel="icon" type="image/x-icon" href="../media/favicon.ico">
+  <link rel="stylesheet" href="../css/styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+</head>
+
+<body data-page="add-tower">
+  <nav class="nav-edl" aria-label="Main Navigation">
+    <a href="../index.html" class="logo-link" aria-label="Go to homepage">
+      <svg class="nav-logo" width="36" height="36" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true" focusable="false">
+        <path d="M1 6V15H6V11C6 9.89543 6.89543 9 8 9C9.10457 9 10 9.89543 10 11V15H15V6L8 0L1 6Z" fill="#FFFFFF" />
+      </svg>
+    </a>
+    <div class="nav-links">
+      <a href="towers.html">Towers List</a>
+      <a href="edl.html">Extreme Demon List</a>
+      <a href="add-tower.html" aria-current="page">Add Tower</a>
+      <span class="version">v3.0.0</span>
+    </div>
+  </nav>
+
+  <main class="container add-container">
+
+    <!-- Shown only until WORKER_URL is filled in (see worker/README.md) -->
+    <section class="card" id="setup-card" hidden aria-labelledby="setup-title">
+      <h1 id="setup-title">Add Tower isn't connected yet</h1>
+      <p>
+        Deploy the worker described in <code>worker/README.md</code>, then paste its address into
+        <code>WORKER_URL</code> in <code>script/worker-config.js</code>.
+      </p>
+    </section>
+
+    <!-- Step 1: unlock with an authenticator code -->
+    <section class="card" id="lock-card" aria-labelledby="lock-title">
+      <h1 id="lock-title">Add Tower</h1>
+      <p>Enter the 6-digit code from Google Authenticator to unlock this page.</p>
+      <form id="unlock-form" class="unlock-form" novalidate>
+        <div class="field">
+          <label for="auth-code">Authenticator code</label>
+          <input id="auth-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
+            placeholder="123456" aria-describedby="unlock-status" required>
+        </div>
+        <button class="button" type="submit" id="unlock-button">Unlock</button>
+      </form>
+      <p id="unlock-status" class="form-status" role="status"></p>
+    </section>
+
+    <!-- Step 2: the form -->
+    <section class="card" id="add-card" hidden aria-labelledby="add-title">
+      <div class="add-header">
+        <div>
+          <h1 id="add-title">Add Tower</h1>
+          <p>Adds a tower to the Towers List.</p>
+        </div>
+        <button class="button button-quiet" type="button" id="lock-button">Lock</button>
+      </div>
+
+            <details class="advanced" id="edit-details">
+        <summary>Edit or delete an existing tower</summary>
+        <div class="field">
+          <label for="edit-search">Search towers</label>
+          <input id="edit-search" type="search" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="edit-select">Pick one</label>
+          <select id="edit-select" size="8"></select>
+        </div>
+        <div class="form-actions">
+          <button class="button button-quiet" type="button" id="edit-load" disabled>Load for editing</button>
+        </div>
+        <p id="edit-status" class="form-status" role="status"></p>
+      </details>
+
+      <p id="edit-banner" class="edit-banner" role="status" hidden></p>
+
+      <form id="level-form" novalidate>
+        <fieldset>
+          <legend>Tower</legend>
+          <div class="field-grid">
+            <div class="field" data-field="name">
+              <label for="f-name">Tower name <span class="req" aria-hidden="true">*</span></label>
+              <input id="f-name" type="text" maxlength="100" autocomplete="off" required aria-describedby="e-name">
+              <p class="field-error" id="e-name" hidden></p>
+            </div>
+            <div class="field" data-field="acronym">
+              <label for="f-acronym">Acronym</label>
+              <input id="f-acronym" type="text" maxlength="30" autocomplete="off" placeholder="SoWZ" aria-describedby="e-acronym">
+              <p class="field-error" id="e-acronym" hidden></p>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field" data-field="diffRating">
+              <label for="f-diffRating">Personal difficulty <span class="req" aria-hidden="true">*</span></label>
+              <input id="f-diffRating" type="text" inputmode="decimal" autocomplete="off" placeholder="7.69" required
+                aria-describedby="e-diffRating">
+              <p class="field-error" id="e-diffRating" hidden></p>
+            </div>
+            <div class="field" data-field="enjoyment">
+              <label for="f-enjoyment">Enjoyment (0-10)</label>
+              <input id="f-enjoyment" type="text" inputmode="decimal" autocomplete="off" placeholder="8.5" aria-describedby="e-enjoyment">
+              <p class="field-error" id="e-enjoyment" hidden></p>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div class="field" data-field="game">
+              <label for="f-game">Game acronym</label>
+              <input id="f-game" type="text" maxlength="30" autocomplete="off" placeholder="EToH" aria-describedby="e-game">
+              <p class="field-error" id="e-game" hidden></p>
+            </div>
+            <div class="field" data-field="gameLink">
+              <label for="f-gameLink">Game link</label>
+              <input id="f-gameLink" type="text" inputmode="url" autocomplete="off" placeholder="https://www.roblox.com/games/..."
+                aria-describedby="e-gameLink">
+              <p class="field-error" id="e-gameLink" hidden></p>
+            </div>
+          </div>
+          <div class="field" data-field="video">
+            <label for="f-video">Video (YouTube link, optional)</label>
+            <input id="f-video" type="text" inputmode="url" autocomplete="off" placeholder="https://youtu.be/..."
+              aria-describedby="e-video">
+            <p class="field-error" id="e-video" hidden></p>
+          </div>
+          <div class="field" data-field="comments">
+            <label for="f-comments">Comments</label>
+            <textarea id="f-comments" rows="4" maxlength="2000" aria-describedby="e-comments"></textarea>
+            <p class="field-error" id="e-comments" hidden></p>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>SCLP / in-game rating</legend>
+          <div class="field-grid">
+            <div class="field" data-field="rating">
+              <label for="f-rating">Rating</label>
+              <input id="f-rating" type="text" inputmode="decimal" autocomplete="off" placeholder="8.69" aria-describedby="e-rating">
+              <p class="field-hint">The tower's SCLP or in-game rating. For towers that aren't on SCLP, type it in yourself.</p>
+              <p class="field-error" id="e-rating" hidden></p>
+            </div>
+            <div class="field">
+              <label for="sclp-button">Look it up</label>
+              <button class="button button-quiet" type="button" id="sclp-button">Look up on SCLP</button>
+              <p id="sclp-status" class="form-status" role="status"></p>
+            </div>
+          </div>
+          <div class="field" data-field="sclp">
+            <label for="f-sclp">Name on SCLP (only if it differs from the tower name)</label>
+            <input id="f-sclp" type="text" maxlength="100" autocomplete="off" aria-describedby="e-sclp">
+            <p class="field-error" id="e-sclp" hidden></p>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Completion (optional)</legend>
+          <div class="field-grid">
+            <div class="field" data-field="completionSeconds">
+              <label for="f-completionSeconds-h">Completion time</label>
+              <div class="duration-inputs">
+                <input id="f-completionSeconds-h" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Hours" aria-describedby="e-completionSeconds"><span aria-hidden="true">h</span>
+                <input id="f-completionSeconds-m" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Minutes" aria-describedby="e-completionSeconds"><span aria-hidden="true">m</span>
+                <input id="f-completionSeconds-s" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Seconds" aria-describedby="e-completionSeconds"><span aria-hidden="true">s</span>
+              </div>
+              <p class="field-error" id="e-completionSeconds" hidden></p>
+            </div>
+            <div class="field" data-field="completionDate">
+              <label for="f-completionDate">Completion date</label>
+              <input id="f-completionDate" type="date" autocomplete="off" aria-describedby="e-completionDate">
+              <p class="field-error" id="e-completionDate" hidden></p>
+            </div>
+          </div>
+        </fieldset>
+
+        <details class="advanced" id="file-details">
+          <summary>File name</summary>
+          <div class="field" data-field="file">
+            <label for="f-file">Saved as data/towers/<em>name</em>.json</label>
+            <input id="f-file" type="text" maxlength="60" autocomplete="off" spellcheck="false"
+              aria-describedby="e-file">
+            <p class="field-hint">Filled in from the tower name. Change it only if that name is already taken.</p>
+            <p class="field-error" id="e-file" hidden></p>
+          </div>
+        </details>
+
+        <details class="advanced" open>
+          <summary>JSON preview</summary>
+          <pre id="json-preview" class="json-preview" aria-label="JSON that will be saved"></pre>
+        </details>
+
+        <div class="form-actions">
+          <button class="button" type="submit" id="submit-button">Add tower</button>
+          <button class="button button-quiet" type="button" id="preview-button">Preview announcement</button>
+          <button class="button button-quiet" type="button" id="cancel-edit-button" hidden>Cancel edit</button>
+          <button class="button button-danger" type="button" id="delete-button" hidden>Delete</button>
+        </div>
+        <p id="form-status" class="form-status" role="status"></p>
+        <div id="announce-box" hidden>
+          <p class="field-hint" id="announce-title">Discord message</p>
+          <pre id="announce-preview" class="json-preview" aria-labelledby="announce-title"></pre>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="../script/worker-config.js"></script>
+  <script src="../script/script.js"></script>
+  <script src="../script/admin-config-tower.js"></script>
+  <script src="../script/admin.js"></script>
+</body>
+
+</html>

@@ -8,6 +8,13 @@
  *   POST /login    { code }                   -> { token, expiresAt }
  *   POST /levels   { list, level, file? }     -> { ok, file, commit, url, discord, announcement? }   (Bearer token)
  *   POST /preview  { list, level, file? }     -> { ok, announcement, webhook }   (Bearer token; saves and posts nothing)
+ *   POST /entries  { list }                   -> { entries: [{ file, name, acronym? }] }   (Bearer token)
+ *   POST /entry    { list, file }             -> { level, blob }                           (Bearer token)
+ *   POST /update   { list, file, blob, level } -> { ok, commit, url }                      (Bearer token)
+ *   POST /delete   { list, file, blob }       -> { ok, commit, url }                       (Bearer token)
+ *   GET  /sclp?name=Tower+Name                -> { found, rating }   (public: reads the SCLP sheet)
+ *
+ * Lists: edl (and the unused idl/hdl/mdl) hold levels in data/, towers holds towers in data/towers/.
  *
  * After a level is added to the EDL list, the worker also posts a changelog message to Discord
  * (placements by difficulty, score and attempts). `discord` says what happened: 'sent',
@@ -22,14 +29,24 @@
  *   ALLOWED_ORIGIN       variable  site origin(s), comma separated, e.g. https://you.github.io
  *   RATE_LIMIT           KV binding used for lockouts and one-time-use codes
  *   DISCORD_WEBHOOK_URL  secret    optional, the changelog channel's webhook address
- *   DISCORD_ROLE_ID      variable  optional, role pinged under each post (defaults to EDS Changelog)
+ *   DISCORD_ROLE_ID      variable  optional, role pinged under level posts (defaults to EDS Changelog)
+ *   DISCORD_TOWER_ROLE_ID variable optional, role pinged under tower posts (defaults to the towers role)
+ *   SCLP_SHEET_ID / SCLP_SHEET_GID  variables, optional, which sheet the SCLP lookup reads
  *   GITHUB_REPO          variable  optional, defaults to the repo below
  *   GITHUB_BRANCH        variable  optional, defaults to main
  */
 
 const DEFAULT_REPO = 'lxnarmoon/lxnarmoon-website';
 const DEFAULT_BRANCH = 'main';
-const LISTS = ['edl', 'idl', 'hdl', 'mdl'];
+// Where each list keeps its files. A list's index is always data/_<list>.json.
+const LISTS = {
+    edl: { kind: 'level', dir: 'data' },
+    idl: { kind: 'level', dir: 'data' },
+    hdl: { kind: 'level', dir: 'data' },
+    mdl: { kind: 'level', dir: 'data' },
+    towers: { kind: 'tower', dir: 'data/towers' }
+};
+const listConfig = name => (typeof name === 'string' && Object.hasOwn(LISTS, name) ? LISTS[name] : null);
 
 const TOTP_STEP_MS = 30_000;
 const SESSION_MS = 30 * 60_000;
@@ -83,16 +100,26 @@ async function handle(request, env) {
     if (request.method === 'OPTIONS') {
         return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     }
+    const route = new URL(request.url).pathname.replace(/\/+$/, '');
+
+    // Public, read-only: the SCLP rating of a tower, for the towers page.
+    if (request.method === 'GET' && route === '/sclp') {
+        return json(200, await sclpLookup(request, env), request, env);
+    }
+
     if (request.method !== 'POST') {
         throw new HttpError(405, 'Use POST.');
     }
 
     requireConfig(env);
 
-    const route = new URL(request.url).pathname.replace(/\/+$/, '');
     if (route === '/login') return json(200, await login(request, env), request, env);
     if (route === '/levels') return json(200, await addLevel(request, env), request, env);
     if (route === '/preview') return json(200, await previewAnnouncement(request, env), request, env);
+    if (route === '/entries') return json(200, await listEntries(request, env), request, env);
+    if (route === '/entry') return json(200, await readEntry(request, env), request, env);
+    if (route === '/update') return json(200, await updateEntry(request, env), request, env);
+    if (route === '/delete') return json(200, await deleteEntry(request, env), request, env);
     throw new HttpError(404, 'Not found.');
 }
 
@@ -108,7 +135,7 @@ function corsHeaders(request, env) {
     if (origin && allowedOrigins(env).includes(origin)) {
         return {
             'Access-Control-Allow-Origin': origin,
-            'Access-Control-Allow-Methods': 'POST, OPTIONS',
+            'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
             'Access-Control-Allow-Headers': 'Content-Type, Authorization',
             'Access-Control-Max-Age': '600',
             'Vary': 'Origin'
@@ -349,7 +376,7 @@ function slugify(name, id) {
         .replace(/^_+|_+$/g, '')
         .slice(0, 60)
         .replace(/_+$/g, '');
-    return slug || `level_${id}`;
+    return slug || (typeof id === 'number' ? `level_${id}` : String(id || 'level'));
 }
 
 // Same rules as getYouTubeId in script/script.js.
@@ -377,16 +404,13 @@ function isYouTubeLink(url) {
     return Boolean(id) && /^[A-Za-z0-9_-]{11}$/.test(id);
 }
 
-// Builds a clean level object from untrusted input. Only known fields are copied, in the same
-// order as data/cognition.json, so nothing extra can be written to the repository.
-function validateLevel(input, requestedFile) {
-    const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
-    const errors = {};
-    const level = {};
+// Reads typed fields out of untrusted input, collecting a message per bad field.
+function makeReaders(source, errors) {
+    const blank = raw => raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
 
     const text = (key, { required = false, max }) => {
         const raw = source[key];
-        if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+        if (blank(raw)) {
             if (required) errors[key] = 'Required.';
             return undefined;
         }
@@ -404,7 +428,7 @@ function validateLevel(input, requestedFile) {
 
     const whole = (key, { required = false, min, max }) => {
         const raw = source[key];
-        if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+        if (blank(raw)) {
             if (required) errors[key] = 'Required.';
             return undefined;
         }
@@ -416,6 +440,50 @@ function validateLevel(input, requestedFile) {
         return value;
     };
 
+    // A number with at most `places` decimals, between min and max.
+    const decimal = (key, { min, max, places, message }) => {
+        const raw = source[key];
+        if (blank(raw)) return undefined;
+        const value = toNumber(raw);
+        if (!Number.isFinite(value) || value < min || value > max || Math.abs(value * 10 ** places - Math.round(value * 10 ** places)) > 1e-9) {
+            errors[key] = message;
+            return undefined;
+        }
+        return value;
+    };
+
+    // Difficulty is kept as text ("14.10") so trailing zeros survive.
+    const difficulty = key => {
+        const raw = typeof source[key] === 'number' ? String(source[key]) : source[key];
+        const value = typeof raw === 'string' ? raw.trim() : '';
+        if (!value) return { missing: true };
+        if (!/^\d{1,3}(\.\d{1,4})?$/.test(value) || Number(value) <= 0 || Number(value) > 100) return { bad: true };
+        return { value };
+    };
+
+    return { text, whole, decimal, difficulty, blank };
+}
+
+function checkFileName(requestedFile, fallbackName) {
+    let file = requestedFile;
+    if (file === undefined || file === null || file === '') file = fallbackName;
+    return typeof file === 'string' && file.length <= 60 && /^[a-z0-9]+(_[a-z0-9]+)*$/.test(file)
+        ? { file }
+        : { file, error: 'Use lowercase letters, numbers and single underscores, like my_level.' };
+}
+
+function sourceOf(input) {
+    return input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+}
+
+// Builds a clean level object from untrusted input. Only known fields are copied, in the same
+// order as data/cognition.json, so nothing extra can be written to the repository.
+function validateLevel(input, requestedFile) {
+    const source = sourceOf(input);
+    const errors = {};
+    const level = {};
+    const { text, whole, difficulty: readDifficulty } = makeReaders(source, errors);
+
     const name = text('name', { required: true, max: 100 });
     if (name !== undefined) level.name = name;
 
@@ -425,16 +493,10 @@ function validateLevel(input, requestedFile) {
     const id = whole('id', { required: true, min: 1, max: 2_147_483_647 });
     if (id !== undefined) level.id = id;
 
-    // Kept as text ("14.10") so trailing zeros survive, like the existing level files.
-    const rawDifficulty = typeof source.diffRating === 'number' ? String(source.diffRating) : source.diffRating;
-    const difficulty = typeof rawDifficulty === 'string' ? rawDifficulty.trim() : '';
-    if (!difficulty) {
-        errors.diffRating = 'Required.';
-    } else if (!/^\d{1,3}(\.\d{1,4})?$/.test(difficulty) || Number(difficulty) <= 0 || Number(difficulty) > 100) {
-        errors.diffRating = 'Use a number like 14.15.';
-    } else {
-        level.diffRating = difficulty;
-    }
+    const difficulty = readDifficulty('diffRating');
+    if (difficulty.missing) errors.diffRating = 'Required.';
+    else if (difficulty.bad) errors.diffRating = 'Use a number like 14.15.';
+    else level.diffRating = difficulty.value;
 
     const video = text('video', { max: 200 });
     if (video !== undefined) {
@@ -463,15 +525,98 @@ function validateLevel(input, requestedFile) {
         }
     }
 
-    let file = requestedFile;
-    if (file === undefined || file === null || file === '') {
-        file = slugify(level.name ?? '', level.id);
+    const fileCheck = checkFileName(requestedFile, slugify(level.name ?? '', level.id));
+    if (fileCheck.error) errors.file = fileCheck.error;
+
+    return { level, file: fileCheck.file, errors: Object.keys(errors).length ? errors : null };
+}
+
+function isHttpUrl(value) {
+    try {
+        const url = new URL(value);
+        return url.protocol === 'https:' || url.protocol === 'http:';
+    } catch {
+        return false;
     }
-    if (typeof file !== 'string' || file.length > 60 || !/^[a-z0-9]+(_[a-z0-9]+)*$/.test(file)) {
-        errors.file = 'Use lowercase letters, numbers and single underscores, like my_level.';
+}
+
+// A real calendar date written as YYYY-MM-DD.
+function isRealDate(value) {
+    const match = typeof value === 'string' ? value.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+    if (!match) return false;
+    const [year, month, day] = match.slice(1).map(Number);
+    const check = new Date(Date.UTC(year, month - 1, day));
+    return year >= 2000 && year <= 2100
+        && check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+}
+
+const MAX_TOWER_SECONDS = 999 * 3600 + 59 * 60 + 59;
+
+// Same idea for a tower. Only name and difficulty are required; the rest are optional.
+function validateTower(input, requestedFile) {
+    const source = sourceOf(input);
+    const errors = {};
+    const tower = {};
+    const { text, whole, decimal, difficulty: readDifficulty } = makeReaders(source, errors);
+
+    const name = text('name', { required: true, max: 100 });
+    if (name !== undefined) tower.name = name;
+
+    const acronym = text('acronym', { max: 30 });
+    if (acronym !== undefined) tower.acronym = acronym;
+
+    const difficulty = readDifficulty('diffRating');
+    if (difficulty.missing) errors.diffRating = 'Required.';
+    else if (difficulty.bad) errors.diffRating = 'Use a number like 7.69.';
+    else tower.diffRating = difficulty.value;
+
+    const enjoyment = decimal('enjoyment', { min: 0, max: 10, places: 2, message: 'Use a number from 0 to 10 (up to 2 decimals).' });
+    if (enjoyment !== undefined) tower.enjoyment = enjoyment;
+
+    const game = text('game', { max: 30 });
+    if (game !== undefined) tower.game = game;
+
+    const gameLink = text('gameLink', { max: 300 });
+    if (gameLink !== undefined) {
+        if (isHttpUrl(gameLink)) tower.gameLink = gameLink;
+        else errors.gameLink = 'Use a full web address starting with https://.';
     }
 
-    return { level, file, errors: Object.keys(errors).length ? errors : null };
+    const sclp = text('sclp', { max: 100 });
+    if (sclp !== undefined) tower.sclp = sclp;
+
+    // The SCLP / in-game rating typed by hand, for towers that aren't on SCLP. Kept as text.
+    const rating = readDifficulty('rating');
+    if (rating.bad) errors.rating = 'Use a number like 8.69.';
+    else if (!rating.missing) tower.rating = rating.value;
+
+    const seconds = whole('completionSeconds', { min: 0, max: MAX_TOWER_SECONDS });
+    if (seconds !== undefined) tower.completionSeconds = seconds;
+
+    const date = text('completionDate', { max: 10 });
+    if (date !== undefined) {
+        if (isRealDate(date)) tower.completionDate = date;
+        else errors.completionDate = 'Use a real date.';
+    }
+
+    const video = text('video', { max: 200 });
+    if (video !== undefined) {
+        if (isYouTubeLink(video)) tower.video = video;
+        else errors.video = 'Use a YouTube link (youtu.be, youtube.com/watch, /shorts, /embed or /live).';
+    }
+
+    const comments = text('comments', { max: 2000 });
+    if (comments !== undefined) tower.comments = comments;
+
+    const fileCheck = checkFileName(requestedFile, slugify(tower.name ?? '', 'tower'));
+    if (fileCheck.error) errors.file = fileCheck.error;
+
+    return { level: tower, file: fileCheck.file, errors: Object.keys(errors).length ? errors : null };
+}
+
+// Picks the right validator for a list.
+function validateEntry(config, input, requestedFile) {
+    return config.kind === 'tower' ? validateTower(input, requestedFile) : validateLevel(input, requestedFile);
 }
 
 /* ---------- POST /levels ---------- */
@@ -480,20 +625,21 @@ async function addLevel(request, env) {
     await requireSession(request, env);
     const body = await readJson(request);
 
-    if (!LISTS.includes(body.list)) {
+    const config = listConfig(body.list);
+    if (!config) {
         throw new HttpError(400, 'Unknown list.');
     }
 
-    const { level, file, errors } = validateLevel(body.level, body.file);
+    const { level, file, errors } = validateEntry(config, body.level, body.file);
     if (errors) {
         throw new HttpError(400, 'Some fields need fixing.', { fields: errors });
     }
 
-    const saved = await commitLevel(env, { list: body.list, file, level });
+    const saved = await commitLevel(env, { list: body.list, config, file, level });
 
-    // The level is already committed, so nothing below may undo it or throw.
-    if (body.list === 'edl') {
-        Object.assign(saved.result, await announceLevel(env, { ...saved, level }));
+    // The entry is already committed, so nothing below may undo it or throw.
+    if (body.list === 'edl' || body.list === 'towers') {
+        Object.assign(saved.result, await announceEntry(env, body.list, { ...saved, level }));
     }
     return saved.result;
 }
@@ -527,88 +673,232 @@ function decodeBase64Utf8(value) {
     return decoder.decode(Uint8Array.from(binary, char => char.charCodeAt(0)));
 }
 
-async function commitLevel(env, { list, file, level }) {
+function repoInfo(env) {
     const repo = env.GITHUB_REPO || DEFAULT_REPO;
-    const branch = env.GITHUB_BRANCH || DEFAULT_BRANCH;
-    const base = `/repos/${repo}`;
-    const levelPath = `data/${file}.json`;
-    const indexPath = `data/_${list}.json`;
+    return { repo, branch: env.GITHUB_BRANCH || DEFAULT_BRANCH, base: `/repos/${repo}` };
+}
 
+async function readHead(env) {
+    const { repo, branch, base } = repoInfo(env);
     const ref = await (await github(env, `${base}/git/ref/heads/${branch}`)).json();
     const headSha = ref.object.sha;
     const head = await (await github(env, `${base}/git/commits/${headSha}`)).json();
+    return { repo, branch, base, headSha, treeSha: head.tree.sha };
+}
 
-    // Never overwrite an existing level.
-    const existing = await github(env, `${base}/contents/${levelPath}?ref=${headSha}`, { okStatuses: [404] });
-    if (existing.status !== 404) {
-        throw new HttpError(409, `${levelPath} already exists. Choose a different file name.`, {
-            fields: { file: 'That file name is already taken.' }
-        });
-    }
-
-    const indexResponse = await github(env, `${base}/contents/${indexPath}?ref=${headSha}`, { okStatuses: [404] });
-    if (indexResponse.status === 404) {
+// The list's index as it is at one commit: a plain array of file names.
+async function readIndex(env, state, list) {
+    const indexPath = `data/_${list}.json`;
+    const response = await github(env, `${state.base}/contents/${indexPath}?ref=${state.headSha}`, { okStatuses: [404] });
+    if (response.status === 404) {
         throw new HttpError(500, `${indexPath} was not found in the repository.`);
     }
     let index = null;
     try {
-        index = JSON.parse(decodeBase64Utf8((await indexResponse.json()).content));
+        index = JSON.parse(decodeBase64Utf8((await response.json()).content));
     } catch {
         index = null;
     }
     if (!Array.isArray(index) || !index.every(entry => typeof entry === 'string')) {
         throw new HttpError(500, `${indexPath} is not a plain list of file names, so it was left alone.`);
     }
+    return index;
+}
 
-    // The list as it was before this level, used afterwards to work out where the level placed.
+// One file at one commit: its text and git blob id, or null when it doesn't exist.
+async function readFileAt(env, state, path) {
+    const response = await github(env, `${state.base}/contents/${path}?ref=${state.headSha}`, { okStatuses: [404] });
+    if (response.status === 404) return null;
+    const body = await response.json();
+    if (Array.isArray(body) || typeof body.content !== 'string') return null;
+    return { text: decodeBase64Utf8(body.content), blob: body.sha };
+}
+
+// Writes `files` ({ path, content } to save, or { path, remove: true } to delete) as one commit.
+async function createCommit(env, state, files, message) {
+    const tree = await (await github(env, `${state.base}/git/trees`, {
+        method: 'POST',
+        body: {
+            base_tree: state.treeSha,
+            tree: files.map(({ path, content, remove }) => (remove
+                ? { path, mode: '100644', type: 'blob', sha: null }
+                : { path, mode: '100644', type: 'blob', content }))
+        }
+    })).json();
+
+    const commit = await (await github(env, `${state.base}/git/commits`, {
+        method: 'POST',
+        body: { message, tree: tree.sha, parents: [state.headSha] }
+    })).json();
+
+    const update = await github(env, `${state.base}/git/refs/heads/${state.branch}`, {
+        method: 'PATCH',
+        body: { sha: commit.sha, force: false },
+        okStatuses: [422]
+    });
+    if (update.status === 422) {
+        throw new HttpError(409, 'The repository changed while saving. Nothing was changed; please try again.');
+    }
+    return commit;
+}
+
+const oneLine = text => String(text).replace(/[\r\n]+/g, ' ').slice(0, 100);
+
+async function commitLevel(env, { list, config, file, level }) {
+    const state = await readHead(env);
+    const levelPath = `${config.dir}/${file}.json`;
+
+    // Never overwrite an existing entry.
+    if (await readFileAt(env, state, levelPath)) {
+        throw new HttpError(409, `${levelPath} already exists. Choose a different file name.`, {
+            fields: { file: 'That file name is already taken.' }
+        });
+    }
+
+    const index = await readIndex(env, state, list);
+
+    // The list as it was before this entry, used afterwards to work out where it placed.
     const entries = [...index];
 
     const files = [{ path: levelPath, content: JSON.stringify(level, null, 4) + '\n' }];
     // An entry may already exist without a file (a placeholder). Then only the file is added.
     if (!index.some(entry => entry.replace(/\.json$/, '') === file)) {
         index.push(file);
-        files.push({ path: indexPath, content: JSON.stringify(index, null, 4) + '\n' });
+        files.push({ path: `data/_${list}.json`, content: JSON.stringify(index, null, 4) + '\n' });
     }
 
-    const tree = await (await github(env, `${base}/git/trees`, {
-        method: 'POST',
-        body: {
-            base_tree: head.tree.sha,
-            tree: files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
-        }
-    })).json();
-
-    const title = `Add level: ${level.name}`.replace(/[\r\n]+/g, ' ').slice(0, 100);
-    const commit = await (await github(env, `${base}/git/commits`, {
-        method: 'POST',
-        body: {
-            message: `${title}\n\nAdded to the ${list.toUpperCase()} list from the Add Level page.`,
-            tree: tree.sha,
-            parents: [headSha]
-        }
-    })).json();
-
-    const update = await github(env, `${base}/git/refs/heads/${branch}`, {
-        method: 'PATCH',
-        body: { sha: commit.sha, force: false },
-        okStatuses: [422]
-    });
-    if (update.status === 422) {
-        throw new HttpError(409, 'The repository changed while saving. Nothing was added; please try again.');
-    }
+    const noun = config.kind === 'tower' ? 'tower' : 'level';
+    const commit = await createCommit(env, state, files,
+        `${oneLine(`Add ${noun}: ${level.name}`)}\n\nAdded to the ${list.toUpperCase()} list from the Add page.`);
 
     return {
         result: { ok: true, file: levelPath, list, commit: commit.sha, url: commit.html_url },
-        repo,
-        headSha,
-        entries
+        repo: state.repo,
+        headSha: state.headSha,
+        entries,
+        dir: config.dir
     };
+}
+
+/* ---------- Editing: list, read, update and delete existing entries ---------- */
+
+const bareName = entry => entry.replace(/\.json$/, '');
+
+function requireListAndFile(body) {
+    const config = listConfig(body.list);
+    if (!config) throw new HttpError(400, 'Unknown list.');
+    const file = typeof body.file === 'string' ? body.file : '';
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/.test(file) || file.includes('..')) {
+        throw new HttpError(400, 'That file name is not valid.');
+    }
+    return { config, file: bareName(file) };
+}
+
+// POST /entries { list } -> { entries: [{ file, name, acronym? }] }
+async function listEntries(request, env) {
+    await requireSession(request, env);
+    const body = await readJson(request);
+    const config = listConfig(body.list);
+    if (!config) throw new HttpError(400, 'Unknown list.');
+
+    const state = await readHead(env);
+    const index = await readIndex(env, state, body.list);
+    let loaded;
+    try {
+        loaded = await fetchExistingLevels(env, state.repo, state.headSha, index, config.dir);
+    } catch (error) {
+        console.error('Reading entries failed:', redact(error?.message, [env.GITHUB_TOKEN]));
+        throw new HttpError(502, 'Could not read the list from GitHub.');
+    }
+
+    const entries = loaded.map(({ file, level }) => ({
+        file,
+        name: typeof level.name === 'string' ? level.name : file,
+        ...(typeof level.acronym === 'string' && level.acronym ? { acronym: level.acronym } : {})
+    })).sort((a, b) => NAME_COLLATOR.compare(a.name, b.name));
+    return { ok: true, entries };
+}
+
+// POST /entry { list, file } -> { level, blob }
+async function readEntry(request, env) {
+    await requireSession(request, env);
+    const { config, file } = requireListAndFile(await readJson(request));
+    const state = await readHead(env);
+    const found = await readFileAt(env, state, `${config.dir}/${file}.json`);
+    if (!found) throw new HttpError(404, 'That entry was not found.');
+
+    let level;
+    try {
+        level = JSON.parse(found.text);
+    } catch {
+        throw new HttpError(500, 'That file is not valid JSON, so it cannot be edited here.');
+    }
+    return { ok: true, level, blob: found.blob };
+}
+
+// POST /update { list, file, blob, level } -> { ok, commit, url }
+async function updateEntry(request, env) {
+    await requireSession(request, env);
+    const body = await readJson(request);
+    const { config, file } = requireListAndFile(body);
+
+    const { level, errors } = validateEntry(config, body.level, file);
+    if (errors) throw new HttpError(400, 'Some fields need fixing.', { fields: errors });
+    if (typeof body.blob !== 'string' || !/^[0-9a-f]{40}$/.test(body.blob)) throw new HttpError(400, 'Reload the entry and try again.');
+
+    const state = await readHead(env);
+    const path = `${config.dir}/${file}.json`;
+    const current = await readFileAt(env, state, path);
+    if (!current) throw new HttpError(404, 'That entry was not found.');
+    // Somebody (or another tab) changed it since it was loaded: don't overwrite their change.
+    if (current.blob !== body.blob) {
+        throw new HttpError(409, 'This entry changed after you opened it. Reload it and apply your edit again.');
+    }
+
+    const noun = config.kind === 'tower' ? 'tower' : 'level';
+    const commit = await createCommit(env, state, [{ path, content: JSON.stringify(level, null, 4) + '\n' }],
+        `${oneLine(`Edit ${noun}: ${level.name}`)}\n\nEdited from the Add page. No announcement is posted for edits.`);
+    return { ok: true, file: path, commit: commit.sha, url: commit.html_url };
+}
+
+// POST /delete { list, file, blob } -> { ok, commit, url }
+async function deleteEntry(request, env) {
+    await requireSession(request, env);
+    const body = await readJson(request);
+    const { config, file } = requireListAndFile(body);
+    if (typeof body.blob !== 'string' || !/^[0-9a-f]{40}$/.test(body.blob)) throw new HttpError(400, 'Reload the entry and try again.');
+
+    const state = await readHead(env);
+    const path = `${config.dir}/${file}.json`;
+    const current = await readFileAt(env, state, path);
+    if (!current) throw new HttpError(404, 'That entry was not found.');
+    if (current.blob !== body.blob) {
+        throw new HttpError(409, 'This entry changed after you opened it. Reload it before deleting.');
+    }
+
+    let name = file;
+    try { name = JSON.parse(current.text).name ?? file; } catch { /* keep the file name */ }
+
+    const index = await readIndex(env, state, body.list);
+    const files = [{ path, remove: true }];
+    const remaining = index.filter(entry => bareName(entry) !== file);
+    if (remaining.length !== index.length) {
+        files.push({ path: `data/_${body.list}.json`, content: JSON.stringify(remaining, null, 4) + '\n' });
+    }
+
+    const noun = config.kind === 'tower' ? 'tower' : 'level';
+    const commit = await createCommit(env, state, files, `${oneLine(`Delete ${noun}: ${name}`)}\n\nDeleted from the Add page.`);
+    return { ok: true, file: path, commit: commit.sha, url: commit.html_url };
 }
 
 /* ---------- Discord announcement (EDL list only) ---------- */
 
 // Role pinged under every post. Change it with the DISCORD_ROLE_ID variable instead of editing this.
 const DEFAULT_PING_ROLE_ID = '1439890188078944356';
+// Role pinged under tower announcements. Change it with the DISCORD_TOWER_ROLE_ID variable.
+const DEFAULT_TOWER_PING_ROLE_ID = '1439890323772936264';
+// A tower ranked past this place is on the legacy list. Must match TOWER_EXTENDED_END in script/towers.js.
+const TOWER_LEGACY_AFTER = 100;
 const DISCORD_MAX_CHARS = 2000;
 const TOP_TEN = 10;
 
@@ -764,7 +1054,7 @@ function redact(text, secrets) {
 }
 
 // Reads every existing level file as of one commit, a batch of files per request.
-async function fetchExistingLevels(env, repo, sha, entries) {
+async function fetchExistingLevels(env, repo, sha, entries, dir = 'data') {
     const [owner, name] = repo.split('/');
     const files = [...new Set(entries.map(entry => entry.replace(/\.json$/, '')))]
         .filter(file => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(file));
@@ -775,7 +1065,7 @@ async function fetchExistingLevels(env, repo, sha, entries) {
 
     const results = await Promise.all(batches.map(async batch => {
         const fields = batch
-            .map((file, i) => `l${i}: object(expression: ${JSON.stringify(`${sha}:data/${file}.json`)}) { ... on Blob { text } }`)
+            .map((file, i) => `l${i}: object(expression: ${JSON.stringify(`${sha}:${dir}/${file}.json`)}) { ... on Blob { text } }`)
             .join('\n');
         const response = await fetch('https://api.github.com/graphql', {
             method: 'POST',
@@ -811,32 +1101,87 @@ async function fetchExistingLevels(env, repo, sha, entries) {
     return results.flat();
 }
 
-function pingRoleId(env) {
-    return /^\d{15,25}$/.test(String(env.DISCORD_ROLE_ID || '').trim())
-        ? String(env.DISCORD_ROLE_ID).trim()
-        : DEFAULT_PING_ROLE_ID;
+function pingRoleId(env, list = 'edl') {
+    const [variable, fallback] = list === 'towers'
+        ? ['DISCORD_TOWER_ROLE_ID', DEFAULT_TOWER_PING_ROLE_ID]
+        : ['DISCORD_ROLE_ID', DEFAULT_PING_ROLE_ID];
+    return /^\d{15,25}$/.test(String(env[variable] || '').trim()) ? String(env[variable]).trim() : fallback;
 }
 
-async function composeAnnouncement(env, { repo, headSha, entries, level }) {
-    const existing = await fetchExistingLevels(env, repo, headSha, entries);
-    return buildAnnouncement(level, computePlacements(existing, level), pingRoleId(env));
+/* ---------- Tower announcement ---------- */
+
+// "Steeple of Warp Zone (SoWZ)"
+function towerLabel(tower, fallback = '') {
+    const name = typeof tower?.name === 'string' && tower.name.trim() ? tower.name.trim() : fallback;
+    const acronym = typeof tower?.acronym === 'string' ? tower.acronym.trim() : '';
+    return acronym ? `${name} (${acronym})` : name;
 }
 
-// Never throws: the level is already saved, so a Discord problem only changes the `discord` status.
-async function announceLevel(env, state) {
+// Where the new tower lands in the difficulty order (high to low, ties A-Z by name like the site),
+// who sits right above and below it, and who it pushes into the legacy list.
+function computeTowerPlacement(existing, tower) {
+    const mine = levelMetrics(tower).difficulty;
+    const myName = typeof tower?.name === 'string' ? tower.name : '';
+    const ranked = existing
+        .map(({ file, level }) => ({ file, level, name: typeof level?.name === 'string' ? level.name : file, difficulty: levelMetrics(level).difficulty }))
+        .filter(other => other.difficulty !== null)
+        .sort((a, b) => b.difficulty - a.difficulty
+            || NAME_COLLATOR.compare(a.name, b.name)
+            || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+
+    const rank = 1 + ranked.filter(other => other.difficulty > mine
+        || (other.difficulty === mine && NAME_COLLATOR.compare(other.name, myName) <= 0)).length;
+
+    const higher = ranked[rank - 2];   // the tower that ends up directly above (one rank better)
+    const lower = ranked[rank - 1];    // the tower that ends up directly below
+    const pushed = rank <= TOWER_LEGACY_AFTER ? ranked[TOWER_LEGACY_AFTER - 1] : undefined;
+    return {
+        rank,
+        legacy: rank > TOWER_LEGACY_AFTER,
+        higher: higher ? towerLabel(higher.level, higher.file) : null,
+        lower: lower ? towerLabel(lower.level, lower.file) : null,
+        pushedOut: pushed ? towerLabel(pushed.level, pushed.file) : null
+    };
+}
+
+// **Name (ACR)** has been placed at **#73** with a personal difficulty of 7.69, above X, and below Y. This pushes Z to the Legacy List.
+function buildTowerAnnouncement(tower, placement, roleId) {
+    const where = placement.legacy ? 'in the Legacy List' : `at **#${placement.rank}**`;
+    // "above X" is the tower now ranked right below this one; "below Y" is the one ranked right above it.
+    const around = [
+        placement.lower ? `above ${escapeName(placement.lower)}` : null,
+        placement.higher ? `below ${escapeName(placement.higher)}` : null
+    ].filter(Boolean);
+    const neighbours = around.length === 2 ? `, ${around[0]}, and ${around[1]}` : around.length ? `, ${around[0]}` : '';
+
+    const opening = `**${escapeName(towerLabel(tower))}** has been placed ${where} with a personal difficulty of ${escapeInline(tower.diffRating)}${neighbours}.`;
+    const pushes = placement.pushedOut ? ` This pushes ${escapeName(placement.pushedOut)} to the Legacy List.` : '';
+    return `${opening}${pushes}\n\n<@&${roleId}>`;
+}
+
+async function composeAnnouncement(env, list, { repo, headSha, entries, level, dir }) {
+    const config = listConfig(list);
+    const existing = await fetchExistingLevels(env, repo, headSha, entries, dir ?? config.dir);
+    return list === 'towers'
+        ? buildTowerAnnouncement(level, computeTowerPlacement(existing, level), pingRoleId(env, list))
+        : buildAnnouncement(level, computePlacements(existing, level), pingRoleId(env, list));
+}
+
+// Never throws: the entry is already saved, so a Discord problem only changes the `discord` status.
+async function announceEntry(env, list, state) {
     const webhook = String(env.DISCORD_WEBHOOK_URL || '').trim();
     if (!webhook) return { discord: 'skipped' };
 
     let content = null;
     try {
-        content = await composeAnnouncement(env, state);
+        content = await composeAnnouncement(env, list, state);
 
         if (!isDiscordWebhook(webhook)) throw new Error('DISCORD_WEBHOOK_URL is not a Discord webhook address.');
         const response = await fetch(webhook, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            // Only the one role may be pinged, so nothing in a level name or comment can ping anyone else.
-            body: JSON.stringify({ content, allowed_mentions: { parse: [], roles: [pingRoleId(env)] } })
+            // Only the one role may be pinged, so nothing in a name or comment can ping anyone else.
+            body: JSON.stringify({ content, allowed_mentions: { parse: [], roles: [pingRoleId(env, list)] } })
         });
         if (!response.ok) throw new Error(`Discord returned ${response.status}.`);
         return { discord: 'sent' };
@@ -848,38 +1193,132 @@ async function announceLevel(env, state) {
 
 /* ---------- POST /preview ---------- */
 
-// Shows the message that adding this level would post, without saving or posting anything.
+// Shows the message that adding this entry would post, without saving or posting anything.
 async function previewAnnouncement(request, env) {
     await requireSession(request, env);
     const body = await readJson(request);
 
-    if (body.list !== 'edl') throw new HttpError(400, 'Announcements are only posted for the EDL list.');
-    const { level, errors } = validateLevel(body.level, body.file);
+    if (body.list !== 'edl' && body.list !== 'towers') throw new HttpError(400, 'Announcements are only posted for the EDL and towers lists.');
+    const config = listConfig(body.list);
+    const { level, errors } = validateEntry(config, body.level, body.file);
     if (errors) throw new HttpError(400, 'Some fields need fixing.', { fields: errors });
 
-    const repo = env.GITHUB_REPO || DEFAULT_REPO;
-    const branch = env.GITHUB_BRANCH || DEFAULT_BRANCH;
-    const base = `/repos/${repo}`;
-    const ref = await (await github(env, `${base}/git/ref/heads/${branch}`)).json();
-    const headSha = ref.object.sha;
-    const indexResponse = await github(env, `${base}/contents/data/_edl.json?ref=${headSha}`);
-
-    let entries = null;
-    try {
-        entries = JSON.parse(decodeBase64Utf8((await indexResponse.json()).content));
-    } catch {
-        entries = null;
-    }
-    if (!Array.isArray(entries) || !entries.every(entry => typeof entry === 'string')) {
-        throw new HttpError(500, 'data/_edl.json is not a plain list of file names.');
-    }
+    const state = await readHead(env);
+    const entries = await readIndex(env, state, body.list);
 
     let announcement;
     try {
-        announcement = await composeAnnouncement(env, { repo, headSha, entries, level });
+        announcement = await composeAnnouncement(env, body.list, { repo: state.repo, headSha: state.headSha, entries, level, dir: config.dir });
     } catch (error) {
         console.error('Preview failed:', redact(error?.message, [env.GITHUB_TOKEN]));
-        throw new HttpError(502, 'Could not read the existing levels to work out the placements.');
+        throw new HttpError(502, 'Could not read the existing entries to work out the placements.');
     }
     return { ok: true, announcement, webhook: Boolean(String(env.DISCORD_WEBHOOK_URL || '').trim()) };
+}
+
+/* ---------- GET /sclp?name=... ---------- */
+
+// The SCLP sheet (https://sclp.pro) lists every tower with its difficulty times 100 (869 = 8.69).
+// This is the same lookup as the XLOOKUP in the spreadsheet: match the name in column B, read column C / 100.
+// The sheet has to be shared as "anyone with the link can view". Override with SCLP_SHEET_ID / SCLP_SHEET_GID.
+const SCLP_DEFAULT_SHEET_ID = '1atyb-c8rnIjzK1BwRbpG2yh1L8y94cpklAXNrVmC-iM';
+const SCLP_DEFAULT_GID = '0';
+const SCLP_CACHE_S = 3600;
+const SCLP_MEMORY_MS = 10 * 60_000;
+let sclpMemory = null;
+
+// Minimal CSV reader (quoted cells, doubled quotes, line breaks inside quotes).
+function parseCsv(textValue) {
+    const rows = [];
+    let row = [];
+    let cell = '';
+    let quoted = false;
+    for (let i = 0; i < textValue.length; i++) {
+        const char = textValue[i];
+        if (quoted) {
+            if (char === '"' && textValue[i + 1] === '"') { cell += '"'; i++; }
+            else if (char === '"') quoted = false;
+            else cell += char;
+        } else if (char === '"') {
+            quoted = true;
+        } else if (char === ',') {
+            row.push(cell); cell = '';
+        } else if (char === '\n' || char === '\r') {
+            if (char === '\r' && textValue[i + 1] === '\n') i++;
+            row.push(cell); cell = '';
+            rows.push(row); row = [];
+        } else {
+            cell += char;
+        }
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+}
+
+// Names are compared without capitals or doubled spaces. The sheet's names are used as written
+// ("Tower of X: Super Nerf (2023)" stays whole), while the name being looked up is tried in full
+// first and then without a trailing "(ACRONYM)", like TRIM(LEFT(A, FIND("("))) in the spreadsheet.
+function sclpNormalize(name) {
+    return String(name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function sclpKeys(name) {
+    const full = sclpNormalize(name);
+    const trimmed = sclpNormalize(String(name ?? '').split('(')[0]);
+    return trimmed && trimmed !== full ? [full, trimmed] : [full];
+}
+
+function buildSclpMap(csvText) {
+    const map = new Map();
+    for (const row of parseCsv(csvText)) {
+        const key = sclpNormalize(row[1]);
+        const value = /^\d+(\.\d+)?$/.test(String(row[2] ?? '').trim()) ? Number(String(row[2]).trim()) : NaN;
+        // The first match wins, as XLOOKUP does.
+        if (key && Number.isFinite(value) && !map.has(key)) map.set(key, value / 100);
+    }
+    return map;
+}
+
+async function loadSclpMap(env) {
+    if (sclpMemory && Date.now() - sclpMemory.at < SCLP_MEMORY_MS) return sclpMemory.map;
+
+    const id = /^[\w-]{20,80}$/.test(String(env.SCLP_SHEET_ID || '')) ? env.SCLP_SHEET_ID : SCLP_DEFAULT_SHEET_ID;
+    const gid = /^\d{1,12}$/.test(String(env.SCLP_SHEET_GID || '')) ? env.SCLP_SHEET_GID : SCLP_DEFAULT_GID;
+    const url = `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+
+    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    let csvText = null;
+    if (cache) {
+        const hit = await cache.match(url);
+        if (hit) csvText = await hit.text();
+    }
+    if (csvText === null) {
+        const response = await fetch(url, { redirect: 'follow' });
+        const type = response.headers.get('content-type') || '';
+        if (!response.ok || !/csv|text\/plain/i.test(type)) throw new Error(`The SCLP sheet answered ${response.status} (${type.slice(0, 30)}).`);
+        csvText = await response.text();
+        if (cache) {
+            await cache.put(url, new Response(csvText, { headers: { 'Cache-Control': `public, max-age=${SCLP_CACHE_S}`, 'Content-Type': 'text/csv' } }));
+        }
+    }
+
+    const map = buildSclpMap(csvText);
+    if (!map.size) throw new Error('The SCLP sheet had no towers in it.');
+    sclpMemory = { at: Date.now(), map };
+    return map;
+}
+
+async function sclpLookup(request, env) {
+    const name = new URL(request.url).searchParams.get('name') ?? '';
+    if (!name.trim() || name.length > 200) throw new HttpError(400, 'Give a tower name.');
+
+    let map;
+    try {
+        map = await loadSclpMap(env);
+    } catch (error) {
+        console.error('SCLP lookup failed:', redact(error?.message, [env.GITHUB_TOKEN]));
+        throw new HttpError(502, 'The SCLP sheet could not be read right now.');
+    }
+    const rating = sclpKeys(name).map(key => map.get(key)).find(value => value !== undefined);
+    return rating === undefined ? { ok: true, found: false } : { ok: true, found: true, rating: rating.toFixed(2) };
 }
