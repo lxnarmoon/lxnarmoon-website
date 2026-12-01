@@ -14,7 +14,7 @@
  *   POST /delete   { list, file, blob }       -> { ok, commit, url }                       (Bearer token)
  *   GET  /sclp?name=Tower+Name                -> { found, rating }   (public: reads the SCLP sheet)
  *
- * Lists: edl (and the unused idl/hdl/mdl) hold levels in data/, towers holds towers in data/towers/.
+ * Lists: edl holds levels in data/, towers holds towers in data/towers/.
  *
  * After a level is added to the EDL list, the worker also posts a changelog message to Discord
  * (placements by difficulty, score and attempts). `discord` says what happened: 'sent',
@@ -41,9 +41,6 @@ const DEFAULT_BRANCH = 'main';
 // Where each list keeps its files. A list's index is always data/_<list>.json.
 const LISTS = {
     edl: { kind: 'level', dir: 'data' },
-    idl: { kind: 'level', dir: 'data' },
-    hdl: { kind: 'level', dir: 'data' },
-    mdl: { kind: 'level', dir: 'data' },
     towers: { kind: 'tower', dir: 'data/towers' }
 };
 const listConfig = name => (typeof name === 'string' && Object.hasOwn(LISTS, name) ? LISTS[name] : null);
