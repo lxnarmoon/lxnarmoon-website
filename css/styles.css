@@ -36,12 +36,6 @@ body[data-page="add-level"] {
     --accent-rgb: 153 68 255;
 }
 
-body[data-page="mdl"] {
-    --accent: #ff00ff;
-    --accent-text: #ff7bff;
-    --accent-rgb: 255 0 255;
-}
-
 * {
     box-sizing: border-box;
     margin: 0;
@@ -225,8 +219,7 @@ nav {
 
 @media (min-width: 768px) {
 
-    body[data-page="edl"],
-    body[data-page="mdl"] {
+    body[data-page="edl"] {
         height: 100vh;
         height: 100dvh;
         min-height: 30rem;
