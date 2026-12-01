@@ -224,8 +224,9 @@ function buildTowerStats(item) {
         buildTowerDifficultyStat(item),
         buildSclpStat(item),
         buildGameStat(item),
-        time === null ? '' : `<div class="stat"><dt>Completion Time</dt><dd>${escapeHTML(time)}</dd></div>`,
-        date === null ? '' : `<div class="stat"><dt>Completion Date</dt><dd>${escapeHTML(date)}</dd></div>`
+        // A missing time or date shows a dash, so it is clear nothing was recorded.
+        `<div class="stat"><dt>Completion Time</dt><dd>${escapeHTML(time ?? '-')}</dd></div>`,
+        `<div class="stat"><dt>Completion Date</dt><dd>${escapeHTML(date ?? '-')}</dd></div>`
     ].filter(Boolean).join('\n                ');
 }
 
