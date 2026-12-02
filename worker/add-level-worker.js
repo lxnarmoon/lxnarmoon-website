@@ -1437,22 +1437,40 @@ async function loadSclpMap(env) {
 
     const id = /^[\w-]{20,80}$/.test(String(env.SCLP_SHEET_ID || '')) ? env.SCLP_SHEET_ID : SCLP_DEFAULT_SHEET_ID;
     const gid = /^\d{1,12}$/.test(String(env.SCLP_SHEET_GID || '')) ? env.SCLP_SHEET_GID : SCLP_DEFAULT_GID;
-    const url = `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+    // Two Google addresses serve the same sheet as CSV. The second is a fallback for when the first is refused.
+    const urls = [
+        `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`,
+        `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`
+    ];
 
     const cache = typeof caches !== 'undefined' ? caches.default : null;
     let csvText = null;
-    if (cache) {
-        const hit = await cache.match(url);
-        if (hit) csvText = await hit.text();
+    const problems = [];
+    for (const url of urls) {
+        if (cache) {
+            const hit = await cache.match(url);
+            if (hit) { csvText = await hit.text(); break; }
+        }
+        try {
+            const response = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; lxnarmoon-website)' } });
+            const type = response.headers.get('content-type') || '';
+            if (!response.ok || !/csv|text\/plain/i.test(type)) {
+                problems.push(`Google answered ${response.status}${/html/i.test(type) ? ' with a web page (is the sheet shared as "anyone with the link can view"?)' : ''}`);
+                continue;
+            }
+            csvText = await response.text();
+            if (cache) {
+                await cache.put(url, new Response(csvText, { headers: { 'Cache-Control': `public, max-age=${SCLP_CACHE_S}`, 'Content-Type': 'text/csv' } }));
+            }
+            break;
+        } catch (error) {
+            problems.push(`could not reach Google (${String(error?.message || error).slice(0, 60)})`);
+        }
     }
     if (csvText === null) {
-        const response = await fetch(url, { redirect: 'follow' });
-        const type = response.headers.get('content-type') || '';
-        if (!response.ok || !/csv|text\/plain/i.test(type)) throw new Error(`The SCLP sheet answered ${response.status} (${type.slice(0, 30)}).`);
-        csvText = await response.text();
-        if (cache) {
-            await cache.put(url, new Response(csvText, { headers: { 'Cache-Control': `public, max-age=${SCLP_CACHE_S}`, 'Content-Type': 'text/csv' } }));
-        }
+        const error = new Error(problems.join('; '));
+        error.sclpReason = problems[0];
+        throw error;
     }
 
     const map = buildSclpMap(csvText);
@@ -1470,7 +1488,7 @@ async function sclpLookup(request, env) {
         map = await loadSclpMap(env);
     } catch (error) {
         console.error('SCLP lookup failed:', redact(error?.message, [env.GITHUB_TOKEN]));
-        throw new HttpError(502, 'The SCLP sheet could not be read right now.');
+        throw new HttpError(502, `The SCLP sheet could not be read right now${error?.sclpReason ? ` (${error.sclpReason})` : ''}.`);
     }
     const rating = sclpKeys(name).map(key => map.get(key)).find(value => value !== undefined);
     return rating === undefined ? { ok: true, found: false } : { ok: true, found: true, rating: rating.toFixed(2) };
