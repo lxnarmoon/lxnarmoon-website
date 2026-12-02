@@ -219,7 +219,8 @@ nav {
 
 @media (min-width: 768px) {
 
-    body[data-page="edl"] {
+    body[data-page="edl"],
+    body[data-page="towers"] {
         height: 100vh;
         height: 100dvh;
         min-height: 30rem;
