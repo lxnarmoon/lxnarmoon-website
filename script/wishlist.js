@@ -383,6 +383,9 @@
             els.unlock.hidden = false;
             setStatus('error', 'Enter a new code to start editing.');
             els.code.focus();
+        } else if (status === 404) {
+            // An older Worker still answers "Not found." for the wishlist addresses.
+            setStatus('error', 'The Add service needs its new code before the wishlist can be edited. See worker/README.md, section 8.');
         } else {
             setStatus('error', status === 0 ? "Couldn't reach the Add service. Check your connection." : (data.error || 'Something went wrong. Try again.'));
         }
@@ -439,6 +442,8 @@
             dropSession();
             els.unlock.hidden = false;
             setStatus('error', 'Your session ended. Enter a new code, then press Save again. Your changes are still here.');
+        } else if (status === 404) {
+            setStatus('error', 'The Add service needs its new code before the wishlist can be saved. See worker/README.md, section 8. Your changes are still here.');
         } else if (status === 0) {
             setStatus('error', "Couldn't reach the Add service. Your changes are still here; try again.");
         } else {
