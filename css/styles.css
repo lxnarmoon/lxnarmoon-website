@@ -1293,7 +1293,6 @@ body[data-page="wishlist"] {
 
 .check-done .check-name {
     color: var(--text-dim);
-    text-decoration: line-through;
 }
 
 .wish-builder {
@@ -1316,4 +1315,8 @@ body[data-page="wishlist"] {
 .wish-remove {
     padding: 0.25rem 0.6rem;
     font-size: 0.85rem;
+}
+
+.wish-section>.progress {
+    margin-bottom: 0.75rem;
 }
