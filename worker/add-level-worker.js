@@ -11,6 +11,8 @@
  *   POST /entries  { list }                   -> { entries: [{ file, name, acronym? }] }   (Bearer token)
  *   POST /entry    { list, file }             -> { level, blob }                           (Bearer token)
  *   POST /update   { list, file, blob, level } -> { ok, commit, url }                      (Bearer token)
+ *   POST /wishlist/read {}                    -> { wishlist, blob }   (Bearer token; the wishlist page's edit mode)
+ *   POST /wishlist/save { wishlist, blob }    -> { ok, commit, url }  (Bearer token; blob = version that was read, else 409)
  *   POST /delete   { list, file, blob }       -> { ok, commit, url }                       (Bearer token)
  *   GET  /sclp?name=Tower+Name                -> { found, rating }   (public: reads the SCLP sheet)
  *
@@ -117,6 +119,8 @@ async function handle(request, env) {
     if (route === '/entry') return json(200, await readEntry(request, env), request, env);
     if (route === '/update') return json(200, await updateEntry(request, env), request, env);
     if (route === '/delete') return json(200, await deleteEntry(request, env), request, env);
+    if (route === '/wishlist/read') return json(200, await readWishlist(request, env), request, env);
+    if (route === '/wishlist/save') return json(200, await saveWishlist(request, env), request, env);
     throw new HttpError(404, 'Not found.');
 }
 
@@ -161,12 +165,12 @@ function requireConfig(env) {
     }
 }
 
-async function readJson(request) {
-    if (Number(request.headers.get('Content-Length')) > MAX_BODY_CHARS) {
+async function readJson(request, limit = MAX_BODY_CHARS) {
+    if (Number(request.headers.get('Content-Length')) > limit) {
         throw new HttpError(413, 'That request is too large.');
     }
     const text = await request.text();
-    if (text.length > MAX_BODY_CHARS) {
+    if (text.length > limit) {
         throw new HttpError(413, 'That request is too large.');
     }
     try {
@@ -888,6 +892,158 @@ async function deleteEntry(request, env) {
     return { ok: true, file: path, commit: commit.sha, url: commit.html_url };
 }
 
+/* ---------- Wishlist: goals and level checklists (data/wishlist.json) ---------- */
+
+// The page shows this file to everyone. Only this endpoint can change it, and it needs a session.
+const WISHLIST_PATH = 'data/wishlist.json';
+const MAX_WISHLIST_CHARS = 300_000;
+const WISHLIST_LIMITS = { goals: 200, checklists: 40, items: 600 };
+const WISHLIST_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+// Returns { wishlist, errors }. The wishlist is rebuilt field by field, so nothing unexpected is saved.
+function validateWishlist(input) {
+    const errors = [];
+    const fail = message => { if (errors.length < 8) errors.push(message); };
+    const isPlainObject = value => value && typeof value === 'object' && !Array.isArray(value);
+    const text = (value, label, max, { required = false } = {}) => {
+        const result = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
+        if (value !== undefined && typeof value !== 'string') fail(`${label} must be text.`);
+        if (required && !result) fail(`${label} is required.`);
+        if (result.length > max) fail(`${label} must be ${max} characters or fewer.`);
+        return result;
+    };
+    const wholeNumber = (value, label, min, max) => {
+        if (!Number.isInteger(value) || value < min || value > max) {
+            fail(`${label} must be a whole number from ${min} to ${max}.`);
+            return min;
+        }
+        return value;
+    };
+
+    if (!isPlainObject(input)) return { wishlist: null, errors: ['The wishlist must be an object.'] };
+    const goalsIn = input.goals === undefined ? [] : input.goals;
+    const listsIn = input.checklists === undefined ? [] : input.checklists;
+    if (!Array.isArray(goalsIn) || goalsIn.length > WISHLIST_LIMITS.goals) fail(`Use at most ${WISHLIST_LIMITS.goals} goals.`);
+    if (!Array.isArray(listsIn) || listsIn.length > WISHLIST_LIMITS.checklists) fail(`Use at most ${WISHLIST_LIMITS.checklists} checklists.`);
+    if (errors.length) return { wishlist: null, errors };
+
+    const seen = new Set();
+    const takeId = (value, label) => {
+        const id = typeof value === 'string' ? value : '';
+        if (!WISHLIST_ID.test(id)) fail(`${label} has an invalid id.`);
+        else if (seen.has(id)) fail(`${label} has an id that is used twice.`);
+        seen.add(id);
+        return id;
+    };
+
+    const goals = goalsIn.map((goal, index) => {
+        const label = `Goal ${index + 1}`;
+        if (!isPlainObject(goal)) { fail(`${label} is not valid.`); return null; }
+        const out = {
+            id: takeId(goal.id, label),
+            section: text(goal.section, `${label} section`, 60, { required: true }),
+            title: text(goal.title, `${label} title`, 120, { required: true }),
+            type: goal.type
+        };
+        const details = text(goal.details, `${label} details`, 1000);
+        if (!['counter', 'check', 'text'].includes(goal.type)) { fail(`${label} has an unknown type.`); return out; }
+
+        if (goal.type === 'counter') {
+            out.target = wholeNumber(goal.target, `${label} target`, 1, 100000);
+            if (goal.auto === undefined || goal.auto === null) {
+                out.progress = wholeNumber(goal.progress, `${label} progress`, 0, out.target);
+            } else if (!isPlainObject(goal.auto) || !['top', 'count'].includes(goal.auto.kind)) {
+                fail(`${label} has an invalid automatic setting.`);
+            } else if (goal.auto.kind === 'count') {
+                out.auto = { kind: 'count' };
+            } else {
+                const n = wholeNumber(goal.auto.n, `${label} top-N size`, 1, 1000);
+                out.auto = { kind: 'top', n };
+                out.target = n;
+                if (goal.auto.minDifficulty !== undefined && goal.auto.minDifficulty !== null) {
+                    const min = goal.auto.minDifficulty;
+                    if (typeof min !== 'number' || !Number.isFinite(min) || min <= 0 || min > 100) fail(`${label} minimum difficulty must be a number above 0.`);
+                    else out.auto.minDifficulty = min;
+                }
+            }
+        } else if (goal.type === 'check') {
+            if (typeof goal.done !== 'boolean') fail(`${label} done must be true or false.`);
+            out.done = goal.done === true;
+        } else {
+            out.status = text(goal.status, `${label} status`, 200);
+        }
+        if (details) out.details = details;
+        return out;
+    });
+
+    let itemCount = 0;
+    const checklists = listsIn.map((list, index) => {
+        const label = `Checklist ${index + 1}`;
+        if (!isPlainObject(list)) { fail(`${label} is not valid.`); return null; }
+        const out = { id: takeId(list.id, label), title: text(list.title, `${label} title`, 80, { required: true }) };
+        const itemsIn = list.items === undefined ? [] : list.items;
+        if (!Array.isArray(itemsIn)) { fail(`${label} items must be a list.`); return out; }
+        itemCount += itemsIn.length;
+        if (itemCount > WISHLIST_LIMITS.items) { fail(`Use at most ${WISHLIST_LIMITS.items} checklist items in total.`); return out; }
+        out.items = itemsIn.map((item, itemIndex) => {
+            const itemLabel = `${label} item ${itemIndex + 1}`;
+            if (!isPlainObject(item)) { fail(`${itemLabel} is not valid.`); return null; }
+            const entry = { name: text(item.name, `${itemLabel} name`, 100, { required: true }) };
+            if (item.levelId !== undefined && item.levelId !== null && item.levelId !== '') {
+                if (typeof item.levelId !== 'string' || !/^\d{1,12}$/.test(item.levelId)) fail(`${itemLabel} level ID must be digits only.`);
+                else entry.levelId = item.levelId;
+            }
+            const note = text(item.note, `${itemLabel} note`, 100);
+            if (note) entry.note = note;
+            if (typeof item.done !== 'boolean') fail(`${itemLabel} done must be true or false.`);
+            entry.done = item.done === true;
+            return entry;
+        });
+        return out;
+    });
+
+    if (errors.length) return { wishlist: null, errors };
+    return { wishlist: { goals, checklists }, errors: null };
+}
+
+const emptyWishlist = () => ({ goals: [], checklists: [] });
+
+// POST /wishlist/read {} -> { wishlist, blob }   (blob is null while the file doesn't exist yet)
+async function readWishlist(request, env) {
+    await requireSession(request, env);
+    const state = await readHead(env);
+    const found = await readFileAt(env, state, WISHLIST_PATH);
+    if (!found) return { ok: true, wishlist: emptyWishlist(), blob: null };
+    let parsed;
+    try { parsed = JSON.parse(found.text); } catch { throw new HttpError(500, 'data/wishlist.json is not valid JSON, so it cannot be edited here.'); }
+    const { wishlist, errors } = validateWishlist(parsed);
+    if (errors) throw new HttpError(500, `data/wishlist.json has a problem: ${errors[0]}`);
+    return { ok: true, wishlist, blob: found.blob };
+}
+
+// POST /wishlist/save { wishlist, blob } -> { ok, commit, url }
+async function saveWishlist(request, env) {
+    await requireSession(request, env);
+    const body = await readJson(request, MAX_WISHLIST_CHARS);
+    const { wishlist, errors } = validateWishlist(body.wishlist);
+    if (errors) throw new HttpError(400, errors[0], { errors });
+    const blob = body.blob === null || body.blob === undefined ? null : body.blob;
+    if (blob !== null && !(typeof blob === 'string' && /^[0-9a-f]{40}$/.test(blob))) {
+        throw new HttpError(400, 'Reload the wishlist and try again.');
+    }
+
+    const state = await readHead(env);
+    const current = await readFileAt(env, state, WISHLIST_PATH);
+    // Somebody (or another tab) saved since this was loaded: don't overwrite their change.
+    if ((current ? current.blob : null) !== blob) {
+        throw new HttpError(409, 'The wishlist changed after you opened it. Reload the page and apply your edit again.');
+    }
+
+    const commit = await createCommit(env, state, [{ path: WISHLIST_PATH, content: JSON.stringify(wishlist, null, 4) + '\n' }],
+        'Update wishlist\n\nSaved from the Wishlist page.');
+    return { ok: true, commit: commit.sha, url: commit.html_url };
+}
+
 /* ---------- Discord announcement (EDL list only) ---------- */
 
 // Role pinged under every post. Change it with the DISCORD_ROLE_ID variable instead of editing this.
@@ -1281,22 +1437,40 @@ async function loadSclpMap(env) {
 
     const id = /^[\w-]{20,80}$/.test(String(env.SCLP_SHEET_ID || '')) ? env.SCLP_SHEET_ID : SCLP_DEFAULT_SHEET_ID;
     const gid = /^\d{1,12}$/.test(String(env.SCLP_SHEET_GID || '')) ? env.SCLP_SHEET_GID : SCLP_DEFAULT_GID;
-    const url = `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`;
+    // Two Google addresses serve the same sheet as CSV. The second is a fallback for when the first is refused.
+    const urls = [
+        `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid}`,
+        `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`
+    ];
 
     const cache = typeof caches !== 'undefined' ? caches.default : null;
     let csvText = null;
-    if (cache) {
-        const hit = await cache.match(url);
-        if (hit) csvText = await hit.text();
+    const problems = [];
+    for (const url of urls) {
+        if (cache) {
+            const hit = await cache.match(url);
+            if (hit) { csvText = await hit.text(); break; }
+        }
+        try {
+            const response = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (compatible; lxnarmoon-website)' } });
+            const type = response.headers.get('content-type') || '';
+            if (!response.ok || !/csv|text\/plain/i.test(type)) {
+                problems.push(`Google answered ${response.status}${/html/i.test(type) ? ' with a web page (is the sheet shared as "anyone with the link can view"?)' : ''}`);
+                continue;
+            }
+            csvText = await response.text();
+            if (cache) {
+                await cache.put(url, new Response(csvText, { headers: { 'Cache-Control': `public, max-age=${SCLP_CACHE_S}`, 'Content-Type': 'text/csv' } }));
+            }
+            break;
+        } catch (error) {
+            problems.push(`could not reach Google (${String(error?.message || error).slice(0, 60)})`);
+        }
     }
     if (csvText === null) {
-        const response = await fetch(url, { redirect: 'follow' });
-        const type = response.headers.get('content-type') || '';
-        if (!response.ok || !/csv|text\/plain/i.test(type)) throw new Error(`The SCLP sheet answered ${response.status} (${type.slice(0, 30)}).`);
-        csvText = await response.text();
-        if (cache) {
-            await cache.put(url, new Response(csvText, { headers: { 'Cache-Control': `public, max-age=${SCLP_CACHE_S}`, 'Content-Type': 'text/csv' } }));
-        }
+        const error = new Error(problems.join('; '));
+        error.sclpReason = problems[0];
+        throw error;
     }
 
     const map = buildSclpMap(csvText);
@@ -1314,7 +1488,7 @@ async function sclpLookup(request, env) {
         map = await loadSclpMap(env);
     } catch (error) {
         console.error('SCLP lookup failed:', redact(error?.message, [env.GITHUB_TOKEN]));
-        throw new HttpError(502, 'The SCLP sheet could not be read right now.');
+        throw new HttpError(502, `The SCLP sheet could not be read right now${error?.sclpReason ? ` (${error.sclpReason})` : ''}.`);
     }
     const rating = sclpKeys(name).map(key => map.get(key)).find(value => value !== undefined);
     return rating === undefined ? { ok: true, found: false } : { ok: true, found: true, rating: rating.toFixed(2) };

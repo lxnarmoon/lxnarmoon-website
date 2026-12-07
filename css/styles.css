@@ -975,3 +975,348 @@ nav {
     min-width: 0;
     width: 100%;
 }
+
+/* ---------- Wishlist ---------- */
+
+body[data-page="wishlist"] {
+    --accent: #3fb68b;
+    --accent-text: #7fe0bb;
+    --accent-rgb: 63 182 139;
+}
+
+@media (min-width: 768px) {
+    body[data-page="wishlist"] {
+        height: 100vh;
+        height: 100dvh;
+        min-height: 30rem;
+    }
+}
+
+.wish-tabs {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem 1rem;
+}
+
+.wish-tabs button {
+    flex: 1;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-weight: 700;
+    color: var(--text-dim);
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.wish-tabs button[aria-selected="true"] {
+    color: var(--text);
+    border-color: var(--accent);
+    background: rgb(var(--accent-rgb) / 0.12);
+}
+
+.wish-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.wish-mode {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.wish-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.wish-unlock {
+    margin-bottom: 0.75rem;
+}
+
+.wish-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.wish-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.75rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.wish-section-header h2 {
+    font-size: 1.25rem;
+}
+
+.wish-count {
+    color: var(--text-dim);
+    font-size: 0.95rem;
+}
+
+.goal-list,
+.check-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    list-style: none;
+}
+
+.goal,
+.check-row {
+    background: var(--panel, rgb(255 255 255 / 0.03));
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.goal-done {
+    border-color: rgb(var(--accent-rgb) / 0.6);
+    background: rgb(var(--accent-rgb) / 0.1);
+}
+
+.goal-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+}
+
+.goal-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.goal-title {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.goal-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.goal-status {
+    font-weight: 400;
+    font-style: italic;
+    color: var(--text-dim);
+    white-space: normal;
+    text-align: right;
+}
+
+.progress {
+    height: 0.5rem;
+    background: rgb(255 255 255 / 0.08);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress span {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    border-radius: inherit;
+    transition: width 0.25s ease;
+}
+
+.wish-check {
+    width: 1.35rem;
+    height: 1.35rem;
+    flex: none;
+    accent-color: var(--accent);
+}
+
+.wish-check:disabled {
+    cursor: default;
+    opacity: 0.85;
+}
+
+.goal-toggle {
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    font-size: 1rem;
+    color: var(--text-dim);
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.goal-toggle:hover,
+.goal-toggle:focus-visible {
+    color: var(--text);
+    border-color: var(--line);
+}
+
+.goal-toggle span {
+    display: inline-block;
+    transition: transform 0.15s ease;
+}
+
+.goal-toggle[aria-expanded="true"] span {
+    transform: rotate(180deg);
+}
+
+.goal-details {
+    padding: 0 1rem 1rem;
+    border-top: 1px solid var(--line);
+}
+
+.goal-details>* {
+    margin-top: 0.75rem;
+}
+
+.goal-note {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.goal-note-empty,
+.goal-auto {
+    color: var(--text-dim);
+    font-size: 0.9rem;
+}
+
+.goal-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    white-space: nowrap;
+}
+
+.goal-stepper .button {
+    padding: 0.25rem 0.6rem;
+}
+
+.goal-number,
+.goal-status-input,
+.goal-edit input,
+.goal-edit textarea,
+.wish-builder input,
+.wish-builder select,
+.wish-builder textarea,
+.wish-builder datalist {
+    font: inherit;
+}
+
+.goal-number {
+    width: 4.5rem;
+    text-align: center;
+}
+
+.goal-status-input {
+    min-width: 8rem;
+    max-width: 16rem;
+}
+
+.goal-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.goal-edit label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+    color: var(--text-dim);
+}
+
+.goal-edit-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.check-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding-right: 0.75rem;
+}
+
+.check-row label {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.8rem 1rem;
+    cursor: pointer;
+}
+
+.check-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.check-name {
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.check-id {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    color: var(--text-dim);
+}
+
+.check-note {
+    font-size: 0.85rem;
+    font-style: italic;
+    color: var(--text-dim);
+}
+
+.check-done .check-name {
+    color: var(--text-dim);
+}
+
+.wish-builder {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px dashed var(--line);
+    border-radius: var(--radius);
+}
+
+.wish-builder h2 {
+    font-size: 1rem;
+}
+
+.wish-builder .button {
+    align-self: flex-start;
+}
+
+.wish-remove {
+    padding: 0.25rem 0.6rem;
+    font-size: 0.85rem;
+}
+
+.wish-section>.progress {
+    margin-bottom: 0.75rem;
+}

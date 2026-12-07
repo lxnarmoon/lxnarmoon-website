@@ -102,3 +102,16 @@ hour. If that happens, wait it out or clear the `fail:global` key in the KV name
 - **"The Add Level service is not fully set up"**: one of `TOTP_SECRET`, `GITHUB_TOKEN` or the `RATE_LIMIT` binding is missing.
 - **"That code is not valid"** every time: check your phone's clock is automatic, and that the secret in Cloudflare matches the one in the app.
 - **"GitHub refused the request"**: the token expired or lacks **Contents: Read and write** on this repo.
+
+
+## 8. Wishlist page
+
+`pages/wishlist.html` shows the goals and checklists stored in `data/wishlist.json`. Everyone can read it.
+
+- **Editing:** press **Edit**, enter the authenticator code (the same login as the Add pages), tick boxes, change
+  progress, add goals from the presets, add checklists and levels, then press **Save changes**. Changes are saved
+  as one commit to `data/wishlist.json`. Press **Lock** when you are done.
+- **Security:** visitors only get disabled checkboxes. The Worker's `/wishlist/read` and `/wishlist/save` need a
+  valid session, validate every field, and refuse a save if the file changed since you opened it.
+- **Automatic goals:** "Top N of my list" and "Total levels beaten" count themselves from the Extreme Demon List.
+- **Redeploy:** the Worker code needs to be pasted into Cloudflare again before the Edit button can load or save.
