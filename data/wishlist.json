@@ -82,7 +82,7 @@
             "title": "52 weekly streak",
             "type": "counter",
             "target": 52,
-            "progress": 30
+            "progress": 35
         },
         {
             "id": "beat-a-list-demon",
