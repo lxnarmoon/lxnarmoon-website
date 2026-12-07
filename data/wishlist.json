@@ -1,0 +1,190 @@
+{
+    "goals": [
+        {
+            "id": "rebeat-osp2",
+            "section": "2026 Goals",
+            "title": "rebeat osp2",
+            "type": "check",
+            "done": true
+        },
+        {
+            "id": "rebeat-final-epilogue",
+            "section": "2026 Goals",
+            "title": "rebeat final epilogue",
+            "type": "check",
+            "done": true
+        },
+        {
+            "id": "finish-idl-top-25",
+            "section": "2026 Goals",
+            "title": "finish idl top 25",
+            "type": "counter",
+            "target": 25,
+            "progress": 21
+        },
+        {
+            "id": "top-25-insane-tier",
+            "section": "2026 Goals",
+            "title": "get top 25 insane+ tier",
+            "type": "counter",
+            "target": 25,
+            "progress": 25
+        },
+        {
+            "id": "beat-3-inexorable",
+            "section": "2026 Goals",
+            "title": "beat 3 inexorable+ lvls",
+            "type": "counter",
+            "target": 3,
+            "progress": 3
+        },
+        {
+            "id": "become-idl-list-mod",
+            "section": "2026 Goals",
+            "title": "become idl list mod",
+            "type": "text",
+            "status": "kid named list leader"
+        },
+        {
+            "id": "kuzureta-out-of-top-10",
+            "section": "2026 Goals",
+            "title": "kuzureta out of top 10",
+            "type": "text",
+            "status": "#10"
+        },
+        {
+            "id": "clear-thing",
+            "section": "2027 Goals",
+            "title": "clear thing",
+            "type": "text",
+            "status": "20.67%"
+        },
+        {
+            "id": "top-25-cata",
+            "section": "2027 Goals",
+            "title": "top 25 cata+",
+            "type": "counter",
+            "target": 25,
+            "progress": 5
+        },
+        {
+            "id": "clear-idl",
+            "section": "2027 Goals",
+            "title": "clear idl",
+            "type": "counter",
+            "target": 150,
+            "progress": 116
+        },
+        {
+            "id": "52-weekly-streak",
+            "section": "2027 Goals",
+            "title": "52 weekly streak",
+            "type": "counter",
+            "target": 52,
+            "progress": 30
+        },
+        {
+            "id": "beat-a-list-demon",
+            "section": "2027 Goals",
+            "title": "beat a list demon",
+            "type": "text",
+            "status": "???"
+        },
+        {
+            "id": "beat-400-extremes",
+            "section": "2027 Goals",
+            "title": "beat 400 total extremes",
+            "type": "counter",
+            "target": 400,
+            "auto": {
+                "kind": "count"
+            }
+        },
+        {
+            "id": "have-fun",
+            "section": "2027 Goals",
+            "title": "have fun",
+            "type": "text",
+            "status": ":D"
+        },
+        {
+            "id": "make-this-a-website",
+            "section": "2027 Goals",
+            "title": "make this a website",
+            "type": "check",
+            "done": true
+        }
+    ],
+    "checklists": [
+        {
+            "id": "big-bucket-list-demons",
+            "title": "Big Bucket List Demons",
+            "items": [
+                {
+                    "name": "Cognition",
+                    "levelId": "57600307",
+                    "done": true
+                },
+                {
+                    "name": "The Rupture",
+                    "levelId": "57828784",
+                    "done": true
+                },
+                {
+                    "name": "The Golden",
+                    "done": false
+                },
+                {
+                    "name": "Tartarus",
+                    "done": false
+                },
+                {
+                    "name": "Bloodlust",
+                    "done": false
+                },
+                {
+                    "name": "shimmer (amplitron)",
+                    "done": false
+                },
+                {
+                    "name": "Descent Into Exile",
+                    "done": false
+                },
+                {
+                    "name": "kowareta",
+                    "done": false
+                },
+                {
+                    "name": "Eternal Moment",
+                    "done": false
+                },
+                {
+                    "name": "Spectrum Cyclone",
+                    "done": false
+                },
+                {
+                    "name": "Omega",
+                    "done": false
+                },
+                {
+                    "name": "Shukketsu",
+                    "note": "78-100x3, 50-80",
+                    "done": false
+                },
+                {
+                    "name": "NETWORK (Agat3)",
+                    "done": false
+                },
+                {
+                    "name": "Midnight",
+                    "done": false
+                },
+                {
+                    "name": "Firework",
+                    "note": "79-100, 45-62",
+                    "done": false
+                }
+            ]
+        }
+    ]
+}
