@@ -43,14 +43,16 @@
             "section": "2026 Goals",
             "title": "become idl list mod",
             "type": "text",
-            "status": "kid named list leader"
+            "status": "kid named list leader",
+            "done": true
         },
         {
             "id": "kuzureta-out-of-top-10",
             "section": "2026 Goals",
             "title": "kuzureta out of top 10",
             "type": "text",
-            "status": "#10"
+            "status": "#10",
+            "done": false
         },
         {
             "id": "clear-thing",
@@ -89,7 +91,8 @@
             "section": "2027 Goals",
             "title": "beat a list demon",
             "type": "text",
-            "status": "???"
+            "status": "???",
+            "done": false
         },
         {
             "id": "beat-400-extremes",
@@ -106,7 +109,8 @@
             "section": "2027 Goals",
             "title": "have fun",
             "type": "text",
-            "status": ":D"
+            "status": ":D",
+            "done": false
         },
         {
             "id": "make-this-a-website",

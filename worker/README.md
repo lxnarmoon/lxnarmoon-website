@@ -104,9 +104,9 @@ hour. If that happens, wait it out or clear the `fail:global` key in the KV name
 - **"GitHub refused the request"**: the token expired or lacks **Contents: Read and write** on this repo.
 
 
-## 8. Wishlist page
+## 8. To Do List page
 
-`pages/wishlist.html` shows the goals and checklists stored in `data/wishlist.json`. Everyone can read it.
+`pages/wishlist.html` (the To Do List page) shows the goals and checklists stored in `data/wishlist.json`. Everyone can read it.
 
 - **Editing:** press **Edit**, enter the authenticator code (the same login as the Add pages), tick boxes, change
   progress, add goals from the presets, add checklists and levels, then press **Save changes**. Changes are saved
