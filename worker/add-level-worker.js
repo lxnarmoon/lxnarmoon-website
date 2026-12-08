@@ -11,7 +11,7 @@
  *   POST /entries  { list }                   -> { entries: [{ file, name, acronym? }] }   (Bearer token)
  *   POST /entry    { list, file }             -> { level, blob }                           (Bearer token)
  *   POST /update   { list, file, blob, level } -> { ok, commit, url }                      (Bearer token)
- *   POST /wishlist/read {}                    -> { wishlist, blob }   (Bearer token; the wishlist page's edit mode)
+ *   POST /wishlist/read {}                    -> { wishlist, blob }   (Bearer token; the To Do List page's edit mode)
  *   POST /wishlist/save { wishlist, blob }    -> { ok, commit, url }  (Bearer token; blob = version that was read, else 409)
  *   POST /delete   { list, file, blob }       -> { ok, commit, url }                       (Bearer token)
  *   GET  /sclp?name=Tower+Name                -> { found, rating }   (public: reads the SCLP sheet)
@@ -920,7 +920,7 @@ function validateWishlist(input) {
         return value;
     };
 
-    if (!isPlainObject(input)) return { wishlist: null, errors: ['The wishlist must be an object.'] };
+    if (!isPlainObject(input)) return { wishlist: null, errors: ['The to do list must be an object.'] };
     const goalsIn = input.goals === undefined ? [] : input.goals;
     const listsIn = input.checklists === undefined ? [] : input.checklists;
     if (!Array.isArray(goalsIn) || goalsIn.length > WISHLIST_LIMITS.goals) fail(`Use at most ${WISHLIST_LIMITS.goals} goals.`);
@@ -971,6 +971,9 @@ function validateWishlist(input) {
             out.done = goal.done === true;
         } else {
             out.status = text(goal.status, `${label} status`, 200);
+            // Older saves have no checkbox for these, which reads as not done.
+            if (goal.done !== undefined && typeof goal.done !== 'boolean') fail(`${label} done must be true or false.`);
+            out.done = goal.done === true;
         }
         if (details) out.details = details;
         return out;
@@ -1029,18 +1032,18 @@ async function saveWishlist(request, env) {
     if (errors) throw new HttpError(400, errors[0], { errors });
     const blob = body.blob === null || body.blob === undefined ? null : body.blob;
     if (blob !== null && !(typeof blob === 'string' && /^[0-9a-f]{40}$/.test(blob))) {
-        throw new HttpError(400, 'Reload the wishlist and try again.');
+        throw new HttpError(400, 'Reload the to do list and try again.');
     }
 
     const state = await readHead(env);
     const current = await readFileAt(env, state, WISHLIST_PATH);
     // Somebody (or another tab) saved since this was loaded: don't overwrite their change.
     if ((current ? current.blob : null) !== blob) {
-        throw new HttpError(409, 'The wishlist changed after you opened it. Reload the page and apply your edit again.');
+        throw new HttpError(409, 'The to do list changed after you opened it. Reload the page and apply your edit again.');
     }
 
     const commit = await createCommit(env, state, [{ path: WISHLIST_PATH, content: JSON.stringify(wishlist, null, 4) + '\n' }],
-        'Update wishlist\n\nSaved from the Wishlist page.');
+        'Update to do list\n\nSaved from the To Do List page.');
     return { ok: true, commit: commit.sha, url: commit.html_url };
 }
 

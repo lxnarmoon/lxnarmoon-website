@@ -1,4 +1,4 @@
-// Wishlist page: goals with progress, and checklists of levels.
+// To Do List page: goals with progress, and checklists of levels.
 // Everyone can read the page. Changing anything needs the authenticator code (same login as the
 // Add pages), and the Worker checks it again on every save, so ticking a box here as a visitor does nothing.
 (() => {
@@ -99,6 +99,7 @@
     }
 
     const isComplete = goal => {
+        if (goal.type === 'text') return goal.done === true;
         const progress = progressOf(goal);
         return Boolean(progress) && progress.value !== null && progress.value >= progress.target;
     };
@@ -166,9 +167,10 @@
         let body = '';
         let value = '';
 
-        if (goal.type === 'check') {
+        if (goal.type === 'check' || goal.type === 'text') {
             lead = `<input type="checkbox" class="wish-check" ${dataId} data-action="toggle-goal" aria-label="${esc(goal.title)}"${goal.done ? ' checked' : ''}${editing ? '' : ' disabled'}>`;
-        } else if (goal.type === 'counter') {
+        }
+        if (goal.type === 'counter') {
             const shown = progress.value === null ? '…' : progress.value;
             body = progressBar(progress.value, progress.target, `${goal.title} progress`);
             if (editing && !goal.auto) {
@@ -179,9 +181,9 @@
             } else {
                 value = `<span class="goal-value">${shown}/${goal.target}</span>`;
             }
-        } else if (editing) {
+        } else if (goal.type === 'text' && editing) {
             value = `<input type="text" class="goal-status-input" ${dataId} data-action="set-status" maxlength="200" value="${esc(goal.status)}" placeholder="Status" aria-label="${esc(goal.title)} status">`;
-        } else if (goal.status) {
+        } else if (goal.type === 'text' && goal.status) {
             value = `<span class="goal-value goal-status">${esc(goal.status)}</span>`;
         }
 
@@ -212,9 +214,7 @@
     }
 
     function sectionSummary(goals) {
-        const counted = goals.filter(goal => goal.type !== 'text');
-        const complete = counted.filter(isComplete).length;
-        return { complete, total: counted.length };
+        return { complete: goals.filter(isComplete).length, total: goals.length };
     }
 
     function goalBuilder() {
@@ -228,7 +228,7 @@
                     <option value="top">Top N of my list (counts itself)</option>
                     <option value="count">Total levels beaten (counts itself)</option>
                     <option value="check">Done / not done</option>
-                    <option value="text">Status note</option>
+                    <option value="text">Status note (with a checkbox)</option>
                 </select></div>
             <div class="field"><label for="b-title">Title</label><input id="b-title" type="text" maxlength="120" autocomplete="off" placeholder="Leave blank to name it automatically for the counting presets"></div>
             <div class="field"><label for="b-section">Section</label><input id="b-section" type="text" maxlength="60" list="b-sections" autocomplete="off" placeholder="2027 Goals"><datalist id="b-sections">${sectionOptions}</datalist></div>
@@ -385,7 +385,7 @@
             els.code.focus();
         } else if (status === 404) {
             // An older Worker still answers "Not found." for the wishlist addresses.
-            setStatus('error', 'The Add service needs its new code before the wishlist can be edited. See worker/README.md, section 8.');
+            setStatus('error', 'The Add service needs its new code before the to do list can be edited. See worker/README.md, section 8.');
         } else {
             setStatus('error', status === 0 ? "Couldn't reach the Add service. Check your connection." : (data.error || 'Something went wrong. Try again.'));
         }
@@ -443,7 +443,7 @@
             els.unlock.hidden = false;
             setStatus('error', 'Your session ended. Enter a new code, then press Save again. Your changes are still here.');
         } else if (status === 404) {
-            setStatus('error', 'The Add service needs its new code before the wishlist can be saved. See worker/README.md, section 8. Your changes are still here.');
+            setStatus('error', 'The Add service needs its new code before the to do list can be saved. See worker/README.md, section 8. Your changes are still here.');
         } else if (status === 0) {
             setStatus('error', "Couldn't reach the Add service. Your changes are still here; try again.");
         } else {
@@ -515,6 +515,7 @@
             goal.done = false;
         } else {
             goal.status = '';
+            goal.done = false;
         }
         if (!title) return showError('b-error', 'Give the goal a title.');
         goal.title = title;
@@ -523,7 +524,7 @@
 
         // Same order the saved file uses.
         const ordered = { id: goal.id, section: goal.section, title: goal.title, type: goal.type };
-        for (const key of ['target', 'progress', 'auto', 'done', 'status', 'details']) if (goal[key] !== undefined) ordered[key] = goal[key];
+        for (const key of ['target', 'progress', 'auto', 'status', 'done', 'details']) if (goal[key] !== undefined) ordered[key] = goal[key];
         state.data.goals.push(ordered);
         state.open.add(ordered.id);
         state.section = '*';
@@ -673,7 +674,7 @@
             if (response.ok) state.data = blankData(await response.json());
             else if (response.status !== 404) throw new Error('bad status');
         } catch {
-            setStatus('error', 'The wishlist could not be loaded.');
+            setStatus('error', 'The to do list could not be loaded.');
         }
         state.saved = JSON.stringify(state.data);
         state.publicCopy = clone(state.data);
