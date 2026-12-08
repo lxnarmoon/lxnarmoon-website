@@ -60,7 +60,7 @@
             "title": "clear thing",
             "type": "text",
             "status": "20.67%",
-            "done": false
+            "details": "https://docs.google.com/spreadsheets/d/1WlRI1Qa4S_ifxERQ5ZJaQZ8p7OmVQPfjn5MjZx6FI7M/edit?usp=sharing\nclearing \"da sheet\" tab"
         },
         {
             "id": "top-25-cata",
@@ -84,7 +84,7 @@
             "title": "52 weekly streak",
             "type": "counter",
             "target": 52,
-            "progress": 30
+            "progress": 35
         },
         {
             "id": "beat-a-list-demon",
@@ -187,6 +187,102 @@
                 {
                     "name": "Firework",
                     "note": "79-100, 45-62",
+                    "done": false
+                }
+            ]
+        },
+        {
+            "id": "im-a-fraud-extreme-demon-1ge0",
+            "title": "IM A FRAUD EXTREME DEMON GRINDER",
+            "items": [
+                {
+                    "name": "Hypersonic",
+                    "levelId": "30219145",
+                    "done": false
+                },
+                {
+                    "name": "SubSonic",
+                    "levelId": "33387622",
+                    "done": false
+                },
+                {
+                    "name": "Phobos",
+                    "levelId": "19759411",
+                    "done": false
+                },
+                {
+                    "name": "UltraSans",
+                    "levelId": "50008168",
+                    "done": false
+                },
+                {
+                    "name": "Idols",
+                    "levelId": "48175126",
+                    "done": false
+                },
+                {
+                    "name": "Yatagarasu",
+                    "levelId": "28220417",
+                    "done": false
+                },
+                {
+                    "name": "Erebus (BoldStep)",
+                    "levelId": "31462941",
+                    "done": false
+                },
+                {
+                    "name": "Sonic Wave",
+                    "levelId": "26681070",
+                    "done": false
+                },
+                {
+                    "name": "Incipient",
+                    "levelId": "32688321",
+                    "done": false
+                },
+                {
+                    "name": "Astral Divinity",
+                    "levelId": "58811846",
+                    "done": false
+                },
+                {
+                    "name": "Stalemate Redux",
+                    "levelId": "37398911",
+                    "done": false
+                },
+                {
+                    "name": "WcropoliX",
+                    "levelId": "22183448",
+                    "done": false
+                },
+                {
+                    "name": "Black Blizzard",
+                    "levelId": "34057654",
+                    "done": false
+                },
+                {
+                    "name": "Auditory Breaker",
+                    "levelId": "51791710",
+                    "done": false
+                },
+                {
+                    "name": "Quantum Processing",
+                    "levelId": "38235367",
+                    "done": false
+                },
+                {
+                    "name": "Napalm",
+                    "levelId": "65561437",
+                    "done": false
+                },
+                {
+                    "name": "Faith",
+                    "levelId": "62419475",
+                    "done": false
+                },
+                {
+                    "name": "Diligence",
+                    "levelId": "62419473",
                     "done": false
                 }
             ]
