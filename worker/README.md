@@ -116,4 +116,4 @@ hour. If that happens, wait it out or clear the `fail:global` key in the KV name
 - **Automatic goals:** "Top N of my list" and "Total levels beaten" count themselves from the Extreme Demon List.
 - **Redeploy:** the Worker code needs to be pasted into Cloudflare again before the Edit button can load or save.
 
-**Skipping the Discord post:** on the Add Level and Add Tower pages, tick "Don't post this to Discord" before pressing Add. The entry is saved normally but nothing is announced. The box clears after every add, so the next one announces unless you tick it again. It needs the updated Worker code.
+**Skipping the Discord post:** on the Add Level and Add Tower pages, tick "Don't post this to Discord" before pressing Add. The entry is saved normally but nothing is announced. The box stays ticked between adds until you untick it or reload the page, so check it before each add. It needs the updated Worker code.

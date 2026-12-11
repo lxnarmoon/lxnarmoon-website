@@ -380,7 +380,10 @@
     /* ---------- Saving a new entry ---------- */
 
     function clearForm() {
+        // The Discord box keeps its setting between adds, so a run of quiet adds only needs one tick.
+        const keepQuiet = noAnnounce?.checked ?? false;
         levelForm.reset();
+        if (noAnnounce) noAnnounce.checked = keepQuiet;
         fileTouched = false;
         showFieldErrors({});
         if (sclpStatus) setStatus(sclpStatus, '', '');
