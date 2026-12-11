@@ -19,7 +19,7 @@
  * Lists: edl holds levels in data/, towers holds towers in data/towers/.
  *
  * After a level is added to the EDL list, the worker also posts a changelog message to Discord
- * (placements by difficulty, score and attempts). `discord` says what happened: 'sent',
+ * (placements by difficulty, score and attempts). Send `announce: false` to skip it ('declined'). `discord` says what happened: 'sent',
  * 'skipped' (no webhook set up) or 'failed'. The level is saved either way; when the post
  * fails, `announcement` holds the message so it can be posted by hand.
  *
@@ -635,14 +635,22 @@ async function addLevel(request, env) {
     if (errors) {
         throw new HttpError(400, 'Some fields need fixing.', { fields: errors });
     }
+    const announce = wantsAnnouncement(body);
 
     const saved = await commitLevel(env, { list: body.list, config, file, level });
 
     // The entry is already committed, so nothing below may undo it or throw.
     if (body.list === 'edl' || body.list === 'towers') {
-        Object.assign(saved.result, await announceEntry(env, body.list, { ...saved, level }));
+        Object.assign(saved.result, announce ? await announceEntry(env, body.list, { ...saved, level }) : { discord: 'declined' });
     }
     return saved.result;
+}
+
+// The Add page's "Don't post this to Discord" box sends announce: false. Anything else (including leaving it out) announces as usual.
+function wantsAnnouncement(body) {
+    if (body.announce === undefined) return true;
+    if (typeof body.announce !== 'boolean') throw new HttpError(400, 'announce must be true or false.');
+    return body.announce;
 }
 
 /* ---------- GitHub ---------- */
