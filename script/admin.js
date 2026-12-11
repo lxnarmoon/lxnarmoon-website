@@ -25,6 +25,8 @@
     const levelForm = $('level-form');
     const submitButton = $('submit-button');
     const previewButton = $('preview-button');
+    const noAnnounce = $('no-announce');
+    const announceOption = $('announce-option');
     const formStatus = $('form-status');
     const jsonPreview = $('json-preview');
     const summaryLive = $('score-live');
@@ -352,6 +354,7 @@
     const DISCORD_NOTES = {
         sent: 'Posted to Discord. ',
         skipped: 'Nothing was posted to Discord (no webhook is set up). ',
+        declined: 'Nothing was posted to Discord, as you chose. ',
         failed: 'Saved, but the Discord post failed, so nothing was announced. The message is below if you want to post it by hand. '
     };
 
@@ -377,7 +380,10 @@
     /* ---------- Saving a new entry ---------- */
 
     function clearForm() {
+        // The Discord box keeps its setting between adds, so a run of quiet adds only needs one tick.
+        const keepQuiet = noAnnounce?.checked ?? false;
         levelForm.reset();
+        if (noAnnounce) noAnnounce.checked = keepQuiet;
         fileTouched = false;
         showFieldErrors({});
         if (sclpStatus) setStatus(sclpStatus, '', '');
@@ -402,6 +408,7 @@
         setStatus(formStatus, 'info', 'Saving to GitHub…');
         const body = { list: cfg.list, level };
         if (file) body.file = file;
+        if (noAnnounce?.checked) body.announce = false;
         const { status, data } = await callWorker('/levels', body, session.token);
         busy = false;
         submitButton.disabled = false;
@@ -530,6 +537,7 @@
         cancelEditButton.hidden = false;
         deleteButton.hidden = false;
         if (previewButton) previewButton.hidden = true;
+        if (announceOption) announceOption.hidden = true;
         refresh();
         setStatus(formStatus, 'info', '');
         levelForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -544,6 +552,7 @@
         cancelEditButton.hidden = true;
         deleteButton.hidden = true;
         if (previewButton) previewButton.hidden = false;
+        if (announceOption) announceOption.hidden = false;
         clearForm();
     }
 
