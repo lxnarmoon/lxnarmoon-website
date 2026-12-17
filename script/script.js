@@ -2,6 +2,7 @@ let selectedItem = null;
 
 // Every page that uses the ranking layout. Each one loads data/_<page>.json
 const RANKING_PAGES = ['edl'];
+const TIER_DIVIDER_KEY = 'showTierDividers';
 
 // Overall score = gameplay 70% + deco 20% + song 10%
 // Weights are out of 10 (integers) so the rounding stays exact.
@@ -210,9 +211,23 @@ async function initRankingPage(type) {
         let sortKey = sortSelect && SORTS[sortSelect.value] ? sortSelect.value : DEFAULT_SORT;
         let searchQuery = '';
 
-        const refreshList = () => renderList(levelsData, ranks, listContainer, sortKey, searchQuery);
+        // "Show tier dividers" remembers its setting in this browser, if the browser allows it.
+        const tierToggle = document.getElementById('tier-toggle');
+        let showTiers = false;
+        try { showTiers = localStorage.getItem(TIER_DIVIDER_KEY) === '1'; } catch { /* storage blocked */ }
+        if (tierToggle) tierToggle.checked = showTiers;
+
+        const refreshList = () => renderList(levelsData, ranks, listContainer, sortKey, searchQuery, showTiers);
 
         refreshList();
+
+        if (tierToggle) {
+            tierToggle.addEventListener('change', () => {
+                showTiers = tierToggle.checked;
+                try { localStorage.setItem(TIER_DIVIDER_KEY, showTiers ? '1' : '0'); } catch { /* storage blocked */ }
+                refreshList();
+            });
+        }
 
         if (sortSelect) {
             sortSelect.addEventListener('change', (e) => {
@@ -376,6 +391,22 @@ function readableInk(background) {
     return againstBlack >= againstWhite ? '#000000' : '#ffffff';
 }
 
+// A tier color pulled toward white until it reads clearly on the dark page background.
+function readableOnDark(hex) {
+    const luminanceOf = color => {
+        const [r, g, b] = hexToRgb(color).map(part => {
+            const channel = part / 255;
+            return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    let color = hex;
+    for (let step = 1; step <= 10 && (luminanceOf(color) + 0.05) / 0.06 < 4.5; step++) {
+        color = mixColors(hex, '#ffffff', step / 10);
+    }
+    return color;
+}
+
 // Reads a rating like "14.15" (text or number). The placement comes from the first two
 // decimals, read as text so 14.1 is .10 and floating point never moves a boundary.
 function parseRating(raw) {
@@ -458,16 +489,41 @@ function buildStats(item) {
 
 /* ---------- List ---------- */
 
-function renderList(levels, ranks, container, sortKey, query = '') {
+// A divider goes above each tier, in either difficulty order, and names the tier below it.
+function buildTierDivider(whole) {
+    const tier = DIFFICULTY_TIERS[whole - 1];
+    if (!tier) return null;
+
+    const li = document.createElement('li');
+    li.className = 'tier-divider';
+    // The colors come from DIFFICULTY_TIERS above, never from the data files.
+    li.style.setProperty('--tier-color', tier.color);
+    li.style.setProperty('--tier-text', readableOnDark(tier.color));
+    li.textContent = tier.name;
+    return li;
+}
+
+function renderList(levels, ranks, container, sortKey, query = '', showTiers = false) {
     container.innerHTML = '';
     let shown = 0;
     const needle = normalizeText(query);
+    const byDifficulty = sortKey === 'difficulty-desc' || sortKey === 'difficulty-asc';
+    let lastTier = null;
 
     sortLevels(levels, sortKey).forEach(item => {
         if (needle && !normalizeText(item.name).includes(needle)) {
             return;
         }
         shown++;
+
+        if (showTiers && byDifficulty) {
+            const whole = parseRating(item.diffRating)?.whole ?? null;
+            if (whole !== null && whole !== lastTier) {
+                const divider = buildTierDivider(whole);
+                if (divider) container.appendChild(divider);
+            }
+            lastTier = whole;
+        }
 
         const rank = ranks.get(item);
         const rankDisplay = `#${rank}`;

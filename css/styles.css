@@ -1334,3 +1334,34 @@ body[data-page="wishlist"] {
     height: 1.2rem;
     accent-color: var(--accent);
 }
+
+/* ---------- Tier dividers on the Extreme Demon List ---------- */
+
+.toggle-controls {
+    padding: 0 1rem 0.9rem;
+}
+
+.toggle-controls .check-option {
+    margin-bottom: 0;
+    font-size: 0.9rem;
+    color: var(--text-dim);
+}
+
+.tier-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--tier-text, var(--text-dim));
+    font-weight: 700;
+}
+
+.tier-divider::before,
+.tier-divider::after {
+    content: '';
+    flex: 1;
+    height: 2px;
+    background: var(--tier-color, var(--line));
+    border-radius: 999px;
+}
