@@ -378,6 +378,8 @@ nav {
 }
 
 .level-name {
+    flex: 1;
+    min-width: 0;
     font-size: 0.95rem;
     font-weight: 700;
     overflow-wrap: anywhere;
@@ -1364,4 +1366,37 @@ body[data-page="wishlist"] {
     height: 2px;
     background: var(--tier-color, var(--line));
     border-radius: 999px;
+}
+
+.rating-badge {
+    flex: none;
+    margin-left: auto;
+    padding: 0.15em 0.55em;
+    background-color: var(--tier-bg);
+    border-radius: 4px;
+    color: var(--tier-ink);
+    font-family: var(--font-mono, ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace);
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.rating-badge-plain {
+    background-color: rgb(255 255 255 / 0.1);
+    color: var(--text);
+}
+
+@media (forced-colors: active) {
+    .rating-badge {
+        border: 1px solid CanvasText;
+    }
+}
+
+/* The narrow list needs the room for names when each row also carries a rating. */
+.with-ratings .ranking-item {
+    gap: 0.5rem;
+}
+
+.with-ratings .rank-badge {
+    min-width: 2.6rem;
 }

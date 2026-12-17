@@ -505,6 +505,7 @@ function buildTierDivider(whole) {
 
 function renderList(levels, ranks, container, sortKey, query = '', showTiers = false) {
     container.innerHTML = '';
+    container.classList.toggle('with-ratings', showTiers);
     let shown = 0;
     const needle = normalizeText(query);
     const byDifficulty = sortKey === 'difficulty-desc' || sortKey === 'difficulty-asc';
@@ -536,10 +537,23 @@ function renderList(levels, ranks, container, sortKey, query = '', showTiers = f
         button.className = 'ranking-item';
         if (item === selectedItem) button.setAttribute('aria-current', 'true');
 
+        // With the tier view on, each row also shows its rating in the tier's gradient color.
+        // The colors come from the code above, never from the data file, so they are safe in style="".
+        let ratingBadge = '';
+        if (showTiers) {
+            const difficulty = describeDifficulty(item.diffRating);
+            if (difficulty.text) {
+                ratingBadge = difficulty.color
+                    ? `<span class="rating-badge" style="--tier-bg: ${difficulty.color}; --tier-ink: ${difficulty.ink}">${escapeHTML(difficulty.text)}</span>`
+                    : `<span class="rating-badge rating-badge-plain">${escapeHTML(difficulty.text)}</span>`;
+            }
+        }
+
         button.innerHTML = `
             <span class="rank-badge" aria-hidden="true">${rankDisplay}</span>
             <span class="sr-only">${rankLabel}:</span>
             <span class="level-name">${escapeHTML(item.name)}</span>
+            ${ratingBadge}
         `;
 
         button.addEventListener('click', () => {
