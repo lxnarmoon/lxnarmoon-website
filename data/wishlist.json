@@ -287,6 +287,62 @@
                     "done": false
                 }
             ]
+        },
+        {
+            "id": "the-hell-anthology-ki0z",
+            "title": "The Hell Anthology",
+            "items": [
+                {
+                    "name": "The Hell Zone",
+                    "levelId": "22259203",
+                    "done": false
+                },
+                {
+                    "name": "The Hell World",
+                    "levelId": "27904579",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Dignity",
+                    "levelId": "35579890",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Origin",
+                    "levelId": "36875204",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Field",
+                    "levelId": "51556877",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Inferno",
+                    "levelId": "60714734",
+                    "done": true
+                },
+                {
+                    "name": "The Hell Bird",
+                    "levelId": "57803923",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Nutz",
+                    "levelId": "80146646",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Tribute",
+                    "levelId": "108426292",
+                    "done": false
+                },
+                {
+                    "name": "The Hell Factory",
+                    "levelId": "15265393",
+                    "done": false
+                }
+            ]
         }
     ]
 }
