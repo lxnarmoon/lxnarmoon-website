@@ -60,6 +60,7 @@
             "title": "clear thing",
             "type": "text",
             "status": "20.67%",
+            "done": false,
             "details": "https://docs.google.com/spreadsheets/d/1WlRI1Qa4S_ifxERQ5ZJaQZ8p7OmVQPfjn5MjZx6FI7M/edit?usp=sharing\nclearing \"da sheet\" tab"
         },
         {
@@ -198,7 +199,7 @@
                 {
                     "name": "Hypersonic",
                     "levelId": "30219145",
-                    "done": false
+                    "done": true
                 },
                 {
                     "name": "SubSonic",
